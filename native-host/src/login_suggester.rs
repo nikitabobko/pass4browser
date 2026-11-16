@@ -1,0 +1,200 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "_type", rename_all = "snake_case")]
+pub enum LoginSuggester {
+    FileName,
+    ParentDirName {
+        #[serde(default)]
+        fallback_login: String,
+    },
+    FieldByKey {
+        keys: Vec<String>,
+        #[serde(default)]
+        fallback_login: String,
+    },
+    SecondLine {
+        format: LineFormat,
+        #[serde(default)]
+        fallback_login: String,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineFormat {
+    Verbatim,
+    KeyValue,
+}
+
+impl Default for LoginSuggester {
+    fn default() -> Self {
+        Self::FieldByKey {
+            keys: ["login", "user", "email", "username"]
+                .map(String::from)
+                .to_vec(),
+            fallback_login: String::new(),
+        }
+    }
+}
+
+impl LoginSuggester {
+    pub fn builtins() -> [LoginSuggester; 4] {
+        [
+            Self::FileName,
+            Self::ParentDirName {
+                fallback_login: String::new(),
+            },
+            Self::default(),
+            Self::SecondLine {
+                format: LineFormat::KeyValue,
+                fallback_login: String::new(),
+            },
+        ]
+    }
+
+    /// `lines` are the lines of the decrypted file, the password line included
+    pub fn suggest(&self, entry: &str, lines: &[&str]) -> Option<String> {
+        let mut components = entry.rsplit('/');
+        let (found, fallback_login) = match self {
+            Self::FileName => (components.next(), ""),
+            Self::ParentDirName { fallback_login } => (components.nth(1), fallback_login.as_str()),
+            Self::FieldByKey {
+                keys,
+                fallback_login,
+            } => {
+                let fields: Vec<_> = lines
+                    .iter()
+                    .skip(1)
+                    .filter_map(|line| line.split_once(':'))
+                    .collect();
+                let found = keys.iter().find_map(|key| {
+                    fields
+                        .iter()
+                        .find(|(field_key, _)| field_key.trim().eq_ignore_ascii_case(key))
+                        .map(|(_, value)| *value)
+                });
+                (found, fallback_login.as_str())
+            }
+            Self::SecondLine {
+                format,
+                fallback_login,
+            } => {
+                let line = lines
+                    .get(1)
+                    .copied()
+                    .filter(|line| !line.starts_with("otpauth://"));
+                let found = line.map(|line| match format {
+                    LineFormat::Verbatim => line,
+                    LineFormat::KeyValue => line.split_once(':').map_or(line, |(_, value)| value),
+                });
+                (found, fallback_login.as_str())
+            }
+        };
+        [found.unwrap_or_default().trim(), fallback_login]
+            .into_iter()
+            .find(|login| !login.is_empty())
+            .map(String::from)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LINES: &[&str] = &[
+        "hunter2",
+        "url: https://example.org",
+        "User:  john@doe.org ",
+        "email: other@doe.org",
+    ];
+
+    fn fallback() -> String {
+        "fallback".to_string()
+    }
+
+    #[test]
+    fn file_name() {
+        assert_eq!(
+            LoginSuggester::FileName.suggest("work/example.org/john", &[]),
+            Some("john".into())
+        );
+        assert_eq!(
+            LoginSuggester::FileName.suggest("john", &[]),
+            Some("john".into())
+        );
+    }
+
+    #[test]
+    fn parent_dir_name() {
+        let suggester = LoginSuggester::ParentDirName {
+            fallback_login: fallback(),
+        };
+        assert_eq!(
+            suggester.suggest("example.org/john/password", &[]),
+            Some("john".into())
+        );
+        assert_eq!(suggester.suggest("password", &[]), Some(fallback()));
+        let suggester = LoginSuggester::ParentDirName {
+            fallback_login: String::new(),
+        };
+        assert_eq!(suggester.suggest("password", &[]), None);
+    }
+
+    #[test]
+    fn field_by_key() {
+        let suggester = |keys: &[&str]| LoginSuggester::FieldByKey {
+            keys: keys.iter().map(|key| key.to_string()).collect(),
+            fallback_login: fallback(),
+        };
+        assert_eq!(
+            suggester(&["login", "user"]).suggest("e", LINES),
+            Some("john@doe.org".into())
+        );
+        assert_eq!(
+            suggester(&["email", "user"]).suggest("e", LINES),
+            Some("other@doe.org".into())
+        );
+        assert_eq!(suggester(&["login"]).suggest("e", LINES), Some(fallback()));
+        assert_eq!(
+            suggester(&["hunter2"]).suggest("e", &["hunter2: x"]),
+            Some(fallback())
+        );
+    }
+
+    #[test]
+    fn second_line() {
+        let suggester = |format| LoginSuggester::SecondLine {
+            format,
+            fallback_login: fallback(),
+        };
+        assert_eq!(
+            suggester(LineFormat::Verbatim).suggest("e", LINES),
+            Some("url: https://example.org".into())
+        );
+        assert_eq!(
+            suggester(LineFormat::KeyValue).suggest("e", LINES),
+            Some("https://example.org".into())
+        );
+        assert_eq!(
+            suggester(LineFormat::KeyValue).suggest("e", &["hunter2", "john"]),
+            Some("john".into())
+        );
+        assert_eq!(
+            suggester(LineFormat::Verbatim).suggest("e", &["hunter2"]),
+            Some(fallback())
+        );
+        assert_eq!(
+            suggester(LineFormat::Verbatim).suggest("e", &["hunter2", "otpauth://totp/x?secret=A"]),
+            Some(fallback())
+        );
+    }
+
+    #[test]
+    fn json_format() {
+        let json = r#"{"_type":"second_line","format":"key_value","fallback_login":""}"#;
+        let suggester: LoginSuggester = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&suggester).unwrap(), json);
+        assert!(serde_json::from_str::<LoginSuggester>(r#"{"_type":"parent_dir_name"}"#).is_ok());
+    }
+}

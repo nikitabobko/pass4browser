@@ -1,0 +1,191 @@
+const MAX_SHOWN_ENTRIES = 100
+
+const $ = id => document.getElementById(id)
+
+let tab
+let entries = []
+let matched = 0
+let config
+let detected = {}
+let entry
+let otpTimer
+
+window.addEventListener('unhandledrejection', event => {
+  $('error').textContent = event.reason.message
+  event.preventDefault()
+})
+
+async function send(message) {
+  $('error').textContent = ''
+  const response = await chrome.runtime.sendMessage(message)
+  if (!response.ok) throw new Error(response.error_msg)
+  return response
+}
+
+const host = request => send({ host: request })
+
+function show(view) {
+  for (const id of ['entries-view', 'dialog', 'suggester-view']) $(id).hidden = id !== view
+}
+
+function listButton(text, onclick) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = text
+  button.onclick = onclick
+  return button
+}
+
+async function loadEntries() {
+  const hostname = tab.url ? new URL(tab.url).hostname : ''
+  ;({ entries, matched } = await host({ _cmd: 'list', hostname }))
+  renderEntries()
+}
+
+function renderEntries() {
+  const terms = $('search').value.toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = terms.length
+    ? entries.filter(entry => terms.every(term => entry.toLowerCase().includes(term))).slice(0, MAX_SHOWN_ENTRIES)
+    : entries.slice(0, matched)
+  $('entries').replaceChildren(...shown.map(entry => listButton(entry, () => showEntry(entry))))
+  $('no-entries').textContent = shown.length ? '' : terms.length ? 'No matching entries' : 'No entries for this site'
+}
+
+$('search').oninput = renderEntries
+
+$('entries-view').onkeydown = event => {
+  const focusable = [$('search'), ...$('entries').children]
+  const index = focusable.indexOf(document.activeElement)
+  if (index < 0) return
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    focusable[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus()
+    event.preventDefault()
+  } else if (event.key === 'Enter' && index === 0) {
+    $('entries').firstChild?.click()
+  }
+}
+
+async function loadConfig() {
+  ;({ config, detected } = await host({ _cmd: 'get_config' }))
+  renderDetected()
+}
+
+function renderDetected() {
+  for (const form of document.querySelectorAll('.detected')) {
+    const input = form.elements.path
+    input.readOnly = true
+    input.value = input.title = detected[form.dataset.key] ?? ''
+  }
+}
+
+for (const form of document.querySelectorAll('.detected')) {
+  const input = form.elements.path
+  form.elements.edit.onclick = () => {
+    input.readOnly = false
+    input.select()
+  }
+  input.onblur = renderDetected
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (input.readOnly) return
+    const { [form.dataset.key]: _, ...rest } = config
+    await host({ _cmd: 'set_config', config: input.value ? { ...rest, [form.dataset.key]: input.value } : rest })
+    await loadConfig()
+    await loadEntries()
+  }
+}
+
+async function showEntry(path) {
+  entry = path
+  const { login, password, alternatives, otp } = await host({ _cmd: 'get', entry })
+  $('login').value = login ?? ''
+  $('password').value = password
+  $('password').type = 'password'
+  $('alternatives').hidden = true
+  $('alternatives').replaceChildren(...alternatives.map(({ login, suggester }) =>
+    listButton(`${login} (${suggester})`, () => {
+      $('login').value = login
+      $('alternatives').hidden = true
+    })))
+  $('toggle-alternatives').disabled = !alternatives.length
+  showOtp(otp)
+  show('dialog')
+  $('autofill').focus()
+}
+
+function showOtp(otp) {
+  clearTimeout(otpTimer)
+  $('otp-row').hidden = !otp
+  if (!otp) return
+  $('otp').value = otp.code
+  // The extra second keeps a clock rounding error from re-requesting the code that is about to expire
+  const delay = otp.expires_at * 1000 - Date.now() + 1000
+  otpTimer = setTimeout(async () => showOtp((await host({ _cmd: 'get', entry })).otp), delay)
+}
+
+$('toggle-alternatives').onclick = () => $('alternatives').hidden = !$('alternatives').hidden
+$('copy-password').onclick = () => navigator.clipboard.writeText($('password').value)
+$('copy-otp').onclick = () => navigator.clipboard.writeText($('otp').value)
+$('reveal-password').onclick = () => $('password').type = $('password').type === 'password' ? 'text' : 'password'
+
+$('cancel').onclick = () => {
+  clearTimeout(otpTimer)
+  $('password').value = ''
+  show('entries-view')
+  $('search').focus()
+}
+
+$('dialog').onsubmit = async event => {
+  event.preventDefault()
+  await send({
+    fill: {
+      tabId: tab.id,
+      login: $('login').value,
+      password: $('password').value,
+      otp: $('otp-row').hidden ? '' : $('otp').value,
+    },
+  })
+  window.close()
+}
+
+function renderSuggesterFields() {
+  for (const row of document.querySelectorAll('[data-for]')) {
+    row.hidden = !row.dataset.for.split(' ').includes($('suggester-type').value)
+  }
+}
+
+$('suggester-type').onchange = renderSuggesterFields
+
+$('configure-suggester').onclick = () => {
+  const { _type, keys = [], format = 'verbatim', fallback_login = '' } = config.default_login_suggester
+  $('suggester-type').value = _type
+  $('suggester-keys').value = keys.join(', ')
+  $('suggester-format').value = format
+  $('suggester-fallback').value = fallback_login
+  renderSuggesterFields()
+  show('suggester-view')
+}
+
+$('suggester-cancel').onclick = () => show('dialog')
+
+$('suggester-view').onsubmit = async event => {
+  event.preventDefault()
+  // The host drops the fields that the chosen suggester doesn't have
+  const default_login_suggester = {
+    _type: $('suggester-type').value,
+    keys: $('suggester-keys').value.split(',').map(key => key.trim()).filter(Boolean),
+    format: $('suggester-format').value,
+    fallback_login: $('suggester-fallback').value,
+  }
+  await host({ _cmd: 'set_config', config: { ...config, default_login_suggester } })
+  await loadConfig()
+  await showEntry(entry)
+}
+
+async function init() {
+  ;[tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+  loadConfig()
+  loadEntries()
+}
+
+init()

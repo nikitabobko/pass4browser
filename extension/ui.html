@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>pass4browser</title>
+  <link rel="stylesheet" href="ui.css">
+  <script src="ui.js" defer></script>
+</head>
+<body>
+  <svg hidden>
+    <symbol id="icon-dropdown" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+    <symbol id="icon-gear" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="5.5" stroke-width="2.6" stroke-dasharray="2.16" stroke-linecap="butt"/>
+      <circle cx="8" cy="8" r="4"/>
+      <circle cx="8" cy="8" r="1.5"/>
+    </symbol>
+    <symbol id="icon-copy" viewBox="0 0 16 16">
+      <rect x="3.5" y="3" width="9" height="11.5" rx="1.5"/>
+      <rect x="6" y="1.5" width="4" height="3" rx="1"/>
+    </symbol>
+    <symbol id="icon-eye" viewBox="0 0 16 16">
+      <path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/>
+      <circle cx="8" cy="8" r="2"/>
+    </symbol>
+    <symbol id="icon-pencil" viewBox="0 0 16 16"><path d="M2 14l1-4 8.5-8.5 3 3L6 13zM9.5 3.5l3 3"/></symbol>
+  </svg>
+
+  <p id="error"></p>
+
+  <section id="entries-view">
+    <input id="search" type="search" placeholder="Search" autocomplete="off" spellcheck="false" autofocus>
+    <div id="entries" class="list"></div>
+    <p id="no-entries"></p>
+
+    <form class="row detected" data-key="gpg_path">
+      <label for="gpg-path">Detected gpg path:</label>
+      <input id="gpg-path" name="path" placeholder="not found" spellcheck="false" readonly>
+      <button type="button" name="edit" class="icon" title="Edit gpg path"><svg><use href="#icon-pencil"/></svg></button>
+    </form>
+    <form class="row detected" data-key="store_dir">
+      <label for="store-dir">Detected pass store:</label>
+      <input id="store-dir" name="path" placeholder="not found" spellcheck="false" readonly>
+      <button type="button" name="edit" class="icon" title="Edit pass store path"><svg><use href="#icon-pencil"/></svg></button>
+    </form>
+  </section>
+
+  <form id="dialog" hidden>
+    <div class="row">
+      <label for="login">login:</label>
+      <input id="login" autocomplete="off" spellcheck="false">
+      <button type="button" id="toggle-alternatives" class="icon" title="Other suggested logins"><svg><use href="#icon-dropdown"/></svg></button>
+      <button type="button" id="configure-suggester" class="icon" title="Configure the default login suggester"><svg><use href="#icon-gear"/></svg></button>
+    </div>
+    <div id="alternatives" class="list" hidden></div>
+    <div class="row">
+      <label for="password">password:</label>
+      <input id="password" type="password" autocomplete="off" spellcheck="false">
+      <button type="button" id="copy-password" class="icon" title="Copy password"><svg><use href="#icon-copy"/></svg></button>
+      <button type="button" id="reveal-password" class="icon" title="Reveal password"><svg><use href="#icon-eye"/></svg></button>
+    </div>
+    <div class="row" id="otp-row" hidden>
+      <label for="otp">otp:</label>
+      <input id="otp" readonly>
+      <button type="button" id="copy-otp" class="icon" title="Copy OTP code"><svg><use href="#icon-copy"/></svg></button>
+    </div>
+    <div class="actions">
+      <button type="button" id="cancel">Cancel</button>
+      <button id="autofill">Autofill</button>
+    </div>
+  </form>
+
+  <form id="suggester-view" hidden>
+    <div class="row">
+      <label for="suggester-type">login is:</label>
+      <select id="suggester-type">
+        <option value="file_name">File name: example.org/john@doe.org</option>
+        <option value="parent_dir_name">Parent directory name: example.org/john@doe.org/password</option>
+        <option value="field_by_key">Field in the file, found by key</option>
+        <option value="second_line">Second line of the file</option>
+      </select>
+    </div>
+    <div class="row" data-for="field_by_key">
+      <label for="suggester-keys">keys:</label>
+      <input id="suggester-keys" placeholder="login, user, email" spellcheck="false">
+    </div>
+    <div class="row" data-for="second_line">
+      <label for="suggester-format">format:</label>
+      <select id="suggester-format">
+        <option value="verbatim">Verbatim: john@doe.org</option>
+        <option value="key_value">Key-value: login: john@doe.org</option>
+      </select>
+    </div>
+    <div class="row" data-for="parent_dir_name field_by_key second_line">
+      <label for="suggester-fallback">fallback login:</label>
+      <input id="suggester-fallback" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="actions">
+      <button type="button" id="suggester-cancel">Cancel</button>
+      <button>Save</button>
+    </div>
+  </form>
+</body>
+</html>
