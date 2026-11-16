@@ -9,6 +9,8 @@ let config
 let detected = {}
 let entry
 let otpTimer
+let rawContent = ''
+let rawRevealed = false
 
 window.addEventListener('unhandledrejection', event => {
   $('error').textContent = event.reason.message
@@ -99,7 +101,9 @@ for (const form of document.querySelectorAll('.detected')) {
 
 async function showEntry(path) {
   entry = path
-  const { login, password, alternatives, otp } = await host({ _cmd: 'get', entry })
+  const { login, password, alternatives, otp, raw } = await host({ _cmd: 'get', entry })
+  rawContent = raw.trimEnd()
+  showRaw(false)
   $('login').value = login ?? ''
   $('password').value = password
   $('password').type = 'password'
@@ -118,12 +122,19 @@ async function showEntry(path) {
 
 function showOtp(otp) {
   clearTimeout(otpTimer)
-  $('otp-row').hidden = !otp
+  $('otp-row').hidden = $('autofill-copy-otp').hidden = !otp
   if (!otp) return
   $('otp').value = otp.code
   // The extra second keeps a clock rounding error from re-requesting the code that is about to expire
   const delay = otp.expires_at * 1000 - Date.now() + 1000
   otpTimer = setTimeout(async () => showOtp((await host({ _cmd: 'get', entry })).otp), delay)
+}
+
+function showRaw(revealed) {
+  rawRevealed = revealed
+  $('raw').value = revealed ? rawContent : '•'.repeat(8)
+  $('raw').style.height = ''
+  if (revealed) $('raw').style.height = `${$('raw').scrollHeight + 2}px`
 }
 
 async function copy(button, text) {
@@ -137,16 +148,18 @@ $('toggle-alternatives').onclick = () => $('alternatives').hidden = !$('alternat
 $('copy-password').onclick = event => copy(event.currentTarget, $('password').value)
 $('copy-otp').onclick = event => copy(event.currentTarget, $('otp').value)
 $('reveal-password').onclick = () => $('password').type = $('password').type === 'password' ? 'text' : 'password'
+$('reveal-raw').onclick = () => showRaw(!rawRevealed)
 
 $('cancel').onclick = () => {
   clearTimeout(otpTimer)
   $('password').value = ''
+  rawContent = ''
+  showRaw(false)
   show('entries-view')
   $('search').focus()
 }
 
-$('dialog').onsubmit = async event => {
-  event.preventDefault()
+async function autofill() {
   await send({
     fill: {
       tabId: tab.id,
@@ -156,6 +169,16 @@ $('dialog').onsubmit = async event => {
     },
   })
   window.close()
+}
+
+$('dialog').onsubmit = async event => {
+  event.preventDefault()
+  await autofill()
+}
+
+$('autofill-copy-otp').onclick = async () => {
+  await navigator.clipboard.writeText($('otp').value)
+  await autofill()
 }
 
 function renderSuggesterFields() {

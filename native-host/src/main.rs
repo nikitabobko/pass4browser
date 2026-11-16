@@ -113,6 +113,7 @@ fn handle(request: Request) -> Result<Value> {
                 "login": login,
                 "alternatives": alternatives,
                 "otp": otp,
+                "raw": plaintext,
             })
         }
         Request::GetConfig => {
