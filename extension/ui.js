@@ -104,12 +104,13 @@ async function showEntry(path) {
   $('password').value = password
   $('password').type = 'password'
   $('alternatives').hidden = true
-  $('alternatives').replaceChildren(...alternatives.map(({ login, suggester }) =>
+  const logins = login ? [{ login, suggester: 'default' }, ...alternatives] : alternatives
+  $('alternatives').replaceChildren(...logins.map(({ login, suggester }) =>
     listButton(`${login} (${suggester})`, () => {
       $('login').value = login
       $('alternatives').hidden = true
     })))
-  $('toggle-alternatives').disabled = !alternatives.length
+  $('toggle-alternatives').disabled = !logins.length
   showOtp(otp)
   show('dialog')
   $('autofill').focus()
