@@ -67,6 +67,10 @@ input, select {
   flex: 1;
 }
 
+#alternatives {
+  margin-left: calc(7em + 4px);
+}
+
 footer .row {
   margin-bottom: 0;
   color: GrayText;
