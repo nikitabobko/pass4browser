@@ -3,6 +3,7 @@ name = "pass4browser"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100.0"
+license = "MIT"
 
 [dependencies]
 hmac = "0.12"
