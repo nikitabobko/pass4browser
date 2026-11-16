@@ -24,8 +24,25 @@ async function handle({ host, fill }) {
 
 // Runs inside the page, so it can't reference anything outside its own body
 function fillPage({ login, password, otp }) {
+  const isTiny = element => {
+    const { width, height } = element.getBoundingClientRect()
+    return width < 2 || height < 2
+  }
+  // Sign-in pages may contain invisible decoy fields: booking.com puts an aria-hidden password field,
+  // clipped away by a zero-size wrapper, before the visible email field
+  const isVisible = input => {
+    if (!input.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false
+    if (input.closest('[aria-hidden="true"]') || isTiny(input)) return false
+    const { right, bottom } = input.getBoundingClientRect()
+    if (right + scrollX <= 0 || bottom + scrollY <= 0) return false
+    // `overflow` of <body> applies to the viewport, so <body> itself never clips
+    for (let ancestor = input.parentElement; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
+      if (isTiny(ancestor) && getComputedStyle(ancestor).overflow !== 'visible') return false
+    }
+    return true
+  }
   const inputs = [...document.querySelectorAll('input')]
-    .filter(input => input.getClientRects().length && !input.disabled && !input.readOnly)
+    .filter(input => isVisible(input) && !input.disabled && !input.readOnly)
   const hint = input => [input.autocomplete, input.name, input.id, input.type].join(' ')
 
   const passwordInput = inputs.find(input => input.type === 'password')
