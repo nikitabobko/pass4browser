@@ -111,6 +111,10 @@ footer input:read-only {
   cursor: pointer;
 }
 
+#dialog .icon:only-of-type {
+  margin-left: calc(26px + 4px);
+}
+
 .icon:disabled {
   opacity: 0.3;
   cursor: default;
