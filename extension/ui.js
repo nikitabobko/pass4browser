@@ -123,9 +123,16 @@ function showOtp(otp) {
   otpTimer = setTimeout(async () => showOtp((await host({ _cmd: 'get', entry })).otp), delay)
 }
 
+async function copy(button, text) {
+  await navigator.clipboard.writeText(text)
+  const icon = button.querySelector('use')
+  icon.setAttribute('href', '#icon-check')
+  setTimeout(() => icon.setAttribute('href', '#icon-copy'), 1000)
+}
+
 $('toggle-alternatives').onclick = () => $('alternatives').hidden = !$('alternatives').hidden
-$('copy-password').onclick = () => navigator.clipboard.writeText($('password').value)
-$('copy-otp').onclick = () => navigator.clipboard.writeText($('otp').value)
+$('copy-password').onclick = event => copy(event.currentTarget, $('password').value)
+$('copy-otp').onclick = event => copy(event.currentTarget, $('otp').value)
 $('reveal-password').onclick = () => $('password').type = $('password').type === 'password' ? 'text' : 'password'
 
 $('cancel').onclick = () => {
