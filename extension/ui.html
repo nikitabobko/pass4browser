@@ -35,34 +35,34 @@
     <hr>
 
     <form class="row detected" data-key="gpg_path">
-      <label for="gpg-path">Detected gpg path:</label>
-      <input id="gpg-path" name="path" placeholder="not found" spellcheck="false" readonly>
+      <label id="gpg-path-label">Detected gpg path:</label>
+      <input id="gpg-path" name="path" aria-labelledby="gpg-path-label" placeholder="not found" spellcheck="false" readonly>
       <button type="button" name="edit" class="icon" title="Edit gpg path"><svg><use href="#icon-pencil"/></svg></button>
     </form>
     <form class="row detected" data-key="store_dir">
-      <label for="store-dir">Detected pass store:</label>
-      <input id="store-dir" name="path" placeholder="not found" spellcheck="false" readonly>
+      <label id="store-dir-label">Detected pass store:</label>
+      <input id="store-dir" name="path" aria-labelledby="store-dir-label" placeholder="not found" spellcheck="false" readonly>
       <button type="button" name="edit" class="icon" title="Edit pass store path"><svg><use href="#icon-pencil"/></svg></button>
     </form>
   </section>
 
   <form id="dialog" hidden>
     <div class="row">
-      <label for="login">login:</label>
-      <input id="login" autocomplete="off" spellcheck="false">
+      <label id="login-label">login:</label>
+      <input id="login" aria-labelledby="login-label" autocomplete="off" spellcheck="false">
       <button type="button" id="toggle-alternatives" class="icon" title="Other suggested logins"><svg><use href="#icon-dropdown"/></svg></button>
       <button type="button" id="configure-suggester" class="icon" title="Configure the default login suggester"><svg><use href="#icon-gear"/></svg></button>
     </div>
     <div id="alternatives" class="list" hidden></div>
     <div class="row">
-      <label for="password">password:</label>
-      <input id="password" type="password" autocomplete="off" spellcheck="false">
+      <label id="password-label">password:</label>
+      <input id="password" type="password" aria-labelledby="password-label" autocomplete="off" spellcheck="false">
       <button type="button" id="copy-password" class="icon" title="Copy password"><svg><use href="#icon-copy"/></svg></button>
       <button type="button" id="reveal-password" class="icon" title="Reveal password"><svg><use href="#icon-eye"/></svg></button>
     </div>
     <div class="row" id="otp-row" hidden>
-      <label for="otp">otp:</label>
-      <input id="otp" readonly>
+      <label id="otp-label">otp:</label>
+      <input id="otp" aria-labelledby="otp-label" readonly>
       <button type="button" id="copy-otp" class="icon" title="Copy OTP code"><svg><use href="#icon-copy"/></svg></button>
     </div>
     <div class="actions">
@@ -73,8 +73,8 @@
 
   <form id="suggester-view" hidden>
     <div class="row">
-      <label for="suggester-type">login is:</label>
-      <select id="suggester-type">
+      <label id="suggester-type-label">login is:</label>
+      <select id="suggester-type" aria-labelledby="suggester-type-label">
         <option value="file_name">File name: example.org/john@doe.org</option>
         <option value="parent_dir_name">Parent directory name: example.org/john@doe.org/password</option>
         <option value="field_by_key">Field in the file, found by key</option>
@@ -82,19 +82,19 @@
       </select>
     </div>
     <div class="row" data-for="field_by_key">
-      <label for="suggester-keys">keys:</label>
-      <input id="suggester-keys" placeholder="login, user, email" spellcheck="false">
+      <label id="suggester-keys-label">keys (separated by comma):</label>
+      <input id="suggester-keys" aria-labelledby="suggester-keys-label" placeholder="login, user, email" spellcheck="false">
     </div>
     <div class="row" data-for="second_line">
-      <label for="suggester-format">format:</label>
-      <select id="suggester-format">
+      <label id="suggester-format-label">format:</label>
+      <select id="suggester-format" aria-labelledby="suggester-format-label">
         <option value="verbatim">Verbatim: john@doe.org</option>
         <option value="key_value">Key-value: login: john@doe.org</option>
       </select>
     </div>
     <div class="row" data-for="parent_dir_name field_by_key second_line">
-      <label for="suggester-fallback">fallback login:</label>
-      <input id="suggester-fallback" autocomplete="off" spellcheck="false">
+      <label id="suggester-fallback-label">fallback login:</label>
+      <input id="suggester-fallback" aria-labelledby="suggester-fallback-label" autocomplete="off" spellcheck="false">
     </div>
     <div class="actions">
       <button type="button" id="suggester-cancel">Cancel</button>
