@@ -21,6 +21,12 @@ p:empty {
   display: none;
 }
 
+hr {
+  margin: 8px 0;
+  border: none;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+
 #error {
   color: light-dark(#b3261e, #ff8a80);
   overflow-wrap: anywhere;
