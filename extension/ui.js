@@ -65,6 +65,8 @@ $('entries-view').onkeydown = event => {
   }
 }
 
+$('copy-config-path').onclick = event => copy(event.currentTarget, $('config-path').value)
+
 async function loadConfig() {
   ;({ config, detected } = await host({ _cmd: 'get_config' }))
   renderDetected()

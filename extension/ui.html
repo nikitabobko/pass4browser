@@ -35,16 +35,23 @@
 
     <hr>
 
-    <form class="row detected" data-key="gpg_path">
-      <label id="gpg-path-label">Detected gpg path:</label>
-      <input id="gpg-path" name="path" aria-labelledby="gpg-path-label" placeholder="not found" spellcheck="false" readonly>
-      <button type="button" name="edit" class="icon" title="Edit gpg path"><svg><use href="#icon-pencil"/></svg></button>
-    </form>
-    <form class="row detected" data-key="store_dir">
-      <label id="store-dir-label">Detected pass store:</label>
-      <input id="store-dir" name="path" aria-labelledby="store-dir-label" placeholder="not found" spellcheck="false" readonly>
-      <button type="button" name="edit" class="icon" title="Edit pass store path"><svg><use href="#icon-pencil"/></svg></button>
-    </form>
+    <footer>
+      <div class="row">
+        <label id="config-path-label">Config path:</label>
+        <input id="config-path" aria-labelledby="config-path-label" value="~/.config/pass4browser/config.json5" title="~/.config/pass4browser/config.json5" readonly>
+        <button type="button" id="copy-config-path" class="icon" title="Copy config path"><svg><use href="#icon-copy"/></svg></button>
+      </div>
+      <form class="row detected" data-key="gpg_path">
+        <label id="gpg-path-label">Detected gpg path:</label>
+        <input id="gpg-path" name="path" aria-labelledby="gpg-path-label" placeholder="not found" spellcheck="false" readonly>
+        <button type="button" name="edit" class="icon" title="Edit gpg path"><svg><use href="#icon-pencil"/></svg></button>
+      </form>
+      <form class="row detected" data-key="store_dir">
+        <label id="store-dir-label">Detected pass store:</label>
+        <input id="store-dir" name="path" aria-labelledby="store-dir-label" placeholder="not found" spellcheck="false" readonly>
+        <button type="button" name="edit" class="icon" title="Edit pass store path"><svg><use href="#icon-pencil"/></svg></button>
+      </form>
+    </footer>
   </section>
 
   <form id="dialog" hidden>

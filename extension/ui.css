@@ -67,16 +67,16 @@ input, select {
   flex: 1;
 }
 
-.detected {
+footer .row {
   margin-bottom: 0;
   color: GrayText;
 }
 
-.detected label {
+footer .row label {
   width: 10.5em;
 }
 
-.detected input:read-only {
+footer input:read-only {
   border-color: transparent;
   background: none;
   color: inherit;
