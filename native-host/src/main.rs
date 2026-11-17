@@ -78,8 +78,8 @@ fn handle(request: Request) -> Result<Value> {
             let store = Config::load()?
                 .detect_store()
                 .ok_or("password store not found")?;
-            let (entries, matched) = store::list(&store, &hostname)?;
-            json!({ "ok": true, "entries": entries, "matched": matched })
+            let (entries, domain) = store::list(&store, &hostname)?;
+            json!({ "ok": true, "entries": entries, "domain": domain })
         }
         Request::Get { entry } => {
             let config = Config::load()?;

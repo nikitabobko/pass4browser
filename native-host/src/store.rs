@@ -5,15 +5,21 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::{fs, io};
 
-pub fn list(store: &Path, hostname: &str) -> Result<(Vec<String>, usize)> {
+pub fn list(store: &Path, hostname: &str) -> Result<(Vec<String>, String)> {
     let mut entries = Vec::new();
     walk(store, "", &mut entries, &mut HashSet::new())?;
     entries.sort_by_cached_key(|entry| (Reverse(relevance(entry, hostname)), entry.clone()));
-    let matched = entries
-        .iter()
-        .take_while(|entry| relevance(entry, hostname) > 0)
-        .count();
-    Ok((entries, matched))
+    let best = entries.first().map_or(0, |entry| relevance(entry, hostname));
+    Ok((entries, domain(hostname, best)))
+}
+
+/// The suffix of `hostname` with `labels` labels, or the whole `hostname` if `labels` is 0.
+fn domain(hostname: &str, labels: usize) -> String {
+    if labels == 0 {
+        return hostname.to_string();
+    }
+    let all: Vec<&str> = hostname.split('.').collect();
+    all[all.len() - labels..].join(".")
 }
 
 fn walk(
@@ -83,7 +89,15 @@ pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::relevance;
+    use super::{domain, relevance};
+
+    #[test]
+    fn domain_of_hostnames() {
+        assert_eq!(domain("accounts.example.org", 2), "example.org");
+        assert_eq!(domain("accounts.example.org", 3), "accounts.example.org");
+        assert_eq!(domain("accounts.example.org", 0), "accounts.example.org");
+        assert_eq!(domain("", 0), "");
+    }
 
     #[test]
     fn relevance_of_entries() {

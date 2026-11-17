@@ -4,7 +4,6 @@ const $ = id => document.getElementById(id)
 
 let tab
 let entries = []
-let matched = 0
 let config
 let detected = {}
 let entry
@@ -40,17 +39,20 @@ function listButton(text, onclick) {
 
 async function loadEntries() {
   const hostname = tab.url ? new URL(tab.url).hostname : ''
-  ;({ entries, matched } = await host({ _cmd: 'list', hostname }))
+  const response = await host({ _cmd: 'list', hostname })
+  entries = response.entries
+  $('search').value = response.domain
+  $('search').select()
   renderEntries()
 }
 
 function renderEntries() {
   const terms = $('search').value.toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = terms.length
-    ? entries.filter(entry => terms.every(term => entry.toLowerCase().includes(term))).slice(0, MAX_SHOWN_ENTRIES)
-    : entries.slice(0, matched)
+  const shown = entries
+    .filter(entry => terms.every(term => entry.toLowerCase().includes(term)))
+    .slice(0, MAX_SHOWN_ENTRIES)
   $('entries').replaceChildren(...shown.map(entry => listButton(entry, () => showEntry(entry))))
-  $('no-entries').textContent = shown.length ? '' : terms.length ? 'No matching entries' : 'No entries for this site'
+  $('no-entries').textContent = shown.length ? '' : terms.length ? 'No matching entries' : 'The password store is empty'
 }
 
 $('search').oninput = renderEntries
