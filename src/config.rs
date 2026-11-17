@@ -17,11 +17,11 @@ pub struct Config {
     version: u32,
     pub default_login_suggester: LoginSuggester,
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
-    automatically_copy_otp_on_autofill: bool,
+    pub automatically_copy_otp_on_autofill: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    gpg_path: Option<PathBuf>,
+    pub gpg_path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    store_dir: Option<PathBuf>,
+    pub store_dir: Option<PathBuf>,
 }
 
 fn is_true(value: &bool) -> bool { *value }
@@ -117,6 +117,6 @@ pub fn home_dir() -> Result<PathBuf> {
     Ok(PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?))
 }
 
-fn path() -> Result<PathBuf> {
+pub fn path() -> Result<PathBuf> {
     Ok(home_dir()?.join(".config/pass4browser/config.json5"))
 }

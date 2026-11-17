@@ -1,0 +1,198 @@
+use super::{Action, copy_button, field, icon_button, row, submit_pressed};
+use crate::config::{self, Config};
+use eframe::egui::text::{CCursor, CCursorRange};
+use eframe::egui::{Align, Id, Key, Layout, Modifiers, ScrollArea, TextEdit, Ui};
+
+const MAX_SHOWN_ENTRIES: usize = 100;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum PathSetting {
+    Gpg,
+    Store,
+}
+
+pub struct Paths {
+    config: String,
+    gpg: String,
+    store: String,
+}
+
+impl Paths {
+    pub fn detect(config: &Config) -> Paths {
+        let display = |path: Option<std::path::PathBuf>| {
+            path.map(|path| path.display().to_string())
+                .unwrap_or_default()
+        };
+        Paths {
+            config: config::path()
+                .map_or_else(|e| e.to_string(), |path| path.display().to_string()),
+            gpg: display(config.detect_gpg()),
+            store: display(config.detect_store()),
+        }
+    }
+}
+
+struct PathEdit {
+    setting: PathSetting,
+    value: String,
+    focus: bool,
+}
+
+#[derive(Default)]
+pub struct Entries {
+    list: Vec<String>,
+    search: String,
+    selected: usize,
+    focus_search: bool,
+    editing: Option<PathEdit>,
+}
+
+impl Entries {
+    pub fn reset(&mut self, list: Vec<String>, domain: String) {
+        self.list = list;
+        self.search = domain;
+        self.selected = 0;
+        self.focus_search();
+    }
+
+    pub fn focus_search(&mut self) {
+        self.focus_search = true;
+    }
+
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        paths: &Paths,
+        copied: Option<&'static str>,
+    ) -> Option<Action> {
+        let mut action = None;
+        let search_id = Id::unique("search");
+        let terms: Vec<String> = self
+            .search
+            .to_lowercase()
+            .split_whitespace()
+            .map(String::from)
+            .collect();
+        let shown: Vec<&String> = self
+            .list
+            .iter()
+            .filter(|entry| terms.iter().all(|term| entry.to_lowercase().contains(term)))
+            .take(MAX_SHOWN_ENTRIES)
+            .collect();
+        self.selected = self.selected.min(shown.len().saturating_sub(1));
+
+        let mut moved = false;
+        if self.editing.is_none() {
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
+                self.selected = (self.selected + 1).min(shown.len().saturating_sub(1));
+                moved = true;
+            }
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
+                self.selected = self.selected.saturating_sub(1);
+                moved = true;
+            }
+            if submit_pressed(ui)
+                && let Some(entry) = shown.get(self.selected)
+            {
+                action = Some(Action::Open(entry.to_string()));
+            }
+        }
+
+        let search = ui.add(
+            TextEdit::singleline(&mut self.search)
+                .id(search_id)
+                .hint_text("Search...")
+                .desired_width(f32::INFINITY),
+        );
+        if std::mem::take(&mut self.focus_search) {
+            let mut state = TextEdit::load_state(ui.ctx(), search_id).unwrap_or_default();
+            let all = CCursorRange::two(CCursor::new(0), CCursor::new(self.search.chars().count()));
+            state.cursor.set_char_range(Some(all));
+            state.store(ui.ctx(), search_id);
+            search.request_focus();
+        }
+        if search.changed() {
+            self.selected = 0;
+        }
+
+        ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+            ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+                for (index, entry) in shown.iter().enumerate() {
+                    let response = ui.selectable_label(index == self.selected, entry.as_str());
+                    if moved && index == self.selected {
+                        response.scroll_to_me(None);
+                    }
+                    if response.clicked() {
+                        action = Some(Action::Open(entry.to_string()));
+                    }
+                }
+            });
+        });
+        if shown.is_empty() {
+            ui.weak(if terms.is_empty() {
+                "The password store is empty"
+            } else {
+                "No matching entries"
+            });
+        }
+
+        ui.separator();
+        row(ui, "Config path:", |ui| {
+            if copy_button(ui, "config-path", copied, "Copy config path") {
+                action = Some(Action::Copy("config-path", paths.config.clone()));
+            }
+            ui.add(field(&mut paths.config.as_str()))
+                .on_hover_text(&paths.config);
+        });
+        let gpg = self.path_row(
+            ui,
+            PathSetting::Gpg,
+            "gpg path:",
+            &paths.gpg,
+            "Edit gpg path",
+        );
+        let store = self.path_row(
+            ui,
+            PathSetting::Store,
+            "pass store:",
+            &paths.store,
+            "Edit pass store path",
+        );
+        action.or(gpg).or(store)
+    }
+
+    fn path_row(
+        &mut self,
+        ui: &mut Ui,
+        setting: PathSetting,
+        label: &str,
+        detected: &str,
+        hover: &str,
+    ) -> Option<Action> {
+        row(ui, label, |ui| {
+            let Some(edit) = self.editing.as_mut().filter(|edit| edit.setting == setting) else {
+                if icon_button(ui, "✏", hover).clicked() {
+                    self.editing = Some(PathEdit {
+                        setting,
+                        value: detected.to_string(),
+                        focus: true,
+                    });
+                }
+                ui.add(field(&mut &*detected).hint_text("not found"))
+                    .on_hover_text(detected);
+                return None;
+            };
+            let response = ui.add(field(&mut edit.value));
+            if std::mem::take(&mut edit.focus) {
+                response.request_focus();
+            }
+            if !response.lost_focus() {
+                return None;
+            }
+            let value = std::mem::take(&mut edit.value);
+            self.editing = None;
+            ui.input(|i| i.key_pressed(Key::Enter))
+                .then_some(Action::SetPath(setting, value))
+        })
+    }
+}

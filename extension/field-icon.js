@@ -1,0 +1,121 @@
+if (!globalThis.pass4browserFieldIcon) {
+  globalThis.pass4browserFieldIcon = true
+
+  const ICON_SIZE = 18
+  const RESCAN_DELAY_MS = 200
+
+  const container = document.createElement('pass4browser-field-icon')
+  const shadow = container.attachShadow({ mode: 'closed' })
+  shadow.innerHTML = `
+    <style>
+      button {
+        all: initial;
+        position: fixed;
+        z-index: 2147483647;
+        cursor: pointer;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+    <svg hidden>
+      <symbol id="icon" viewBox="0 0 128 128">
+        <defs>
+          <g id="bars" fill="none"><path d="M68 60 V13 L26 83 H68" stroke-linejoin="round"/></g>
+          <g id="shapes">
+            <path d="M68 13 L26 83 H68 Z" stroke="none"/>
+            <rect x="59" y="24" width="18" height="100"/>
+            <path d="M68 4 H81 A30 30 0 0 1 81 64 H68 Z" stroke-linejoin="round"/>
+            <rect x="73" y="70" width="21" height="14"/>
+            <rect x="73" y="90" width="17" height="14"/>
+            <rect x="73" y="110" width="13" height="14"/>
+          </g>
+        </defs>
+        <g fill="#1f2937" stroke="#1f2937">
+          <use href="#bars" stroke-width="26"/>
+          <use href="#shapes" stroke-width="8"/>
+          <rect x="77" y="84" width="17" height="6" stroke="none"/>
+          <rect x="77" y="104" width="13" height="6" stroke="none"/>
+        </g>
+        <g fill="#fbbf24" stroke="#fbbf24">
+          <use href="#bars" stroke-width="18"/>
+          <use href="#shapes" stroke="none"/>
+        </g>
+        <circle cx="81" cy="25" r="8" fill="#1f2937"/>
+        <path d="M59 46 V74 H42 Z" fill="#1f2937"/>
+      </symbol>
+    </svg>`
+  document.documentElement.append(container)
+
+  const icons = new Map()
+  let reportedPage
+
+  const createIcon = input => {
+    const button = document.createElement('button')
+    button.title = 'Fill from pass'
+    button.innerHTML = '<svg><use href="#icon"/></svg>'
+    // Keeps the focus in the input
+    button.onmousedown = event => event.preventDefault()
+    button.onclick = event => {
+      event.preventDefault()
+      event.stopPropagation()
+      chrome.runtime.sendMessage({ trigger: 'field_icon', page: globalThis.pass4browser.detect(input) })
+    }
+    shadow.append(button)
+    return button
+  }
+
+  const reposition = () => {
+    for (const [input, button] of icons) {
+      const rect = input.getBoundingClientRect()
+      const size = Math.min(ICON_SIZE, rect.height - 4)
+      Object.assign(button.style, {
+        width: `${size}px`,
+        height: `${size}px`,
+        left: `${rect.right - size - 4}px`,
+        top: `${rect.top + (rect.height - size) / 2}px`,
+      })
+    }
+  }
+
+  const rescan = () => {
+    const inputs = new Set(Object.values(globalThis.pass4browser.findFields()).filter(Boolean))
+    for (const [input, button] of icons) {
+      if (inputs.has(input)) continue
+      button.remove()
+      icons.delete(input)
+    }
+    for (const input of inputs) {
+      if (!icons.has(input)) icons.set(input, createIcon(input))
+    }
+    reposition()
+
+    const page = JSON.stringify(globalThis.pass4browser.page())
+    if (page === reportedPage) return
+    reportedPage = page
+    chrome.runtime.sendMessage({ pageChanged: JSON.parse(page) }).catch(() => {})
+  }
+
+  let rescanTimer
+  const scheduleRescan = () => {
+    clearTimeout(rescanTimer)
+    rescanTimer = setTimeout(rescan, RESCAN_DELAY_MS)
+  }
+
+  let repositionFrame
+  const scheduleReposition = () => {
+    if (!repositionFrame) {
+      repositionFrame = requestAnimationFrame(() => {
+        repositionFrame = undefined
+        reposition()
+      })
+    }
+  }
+
+  new MutationObserver(scheduleRescan).observe(document.documentElement, { childList: true, subtree: true, attributes: true })
+  addEventListener('scroll', scheduleReposition, { capture: true, passive: true })
+  addEventListener('resize', scheduleReposition, { passive: true })
+  rescan()
+}

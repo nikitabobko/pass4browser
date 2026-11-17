@@ -1,0 +1,468 @@
+mod entries;
+mod entry;
+mod suggester;
+
+use crate::config::Config;
+use crate::login_suggester::LoginSuggester;
+use crate::protocol::{self, FieldKind, Incoming, Outgoing, Page};
+use crate::{Result, clipboard, pointer, store};
+use eframe::egui::{
+    self, Align, Button, CentralPanel, Key, Layout, Modifiers, Response, TextEdit, Ui, Vec2,
+    ViewportCommand, pos2, vec2,
+};
+use entries::{Entries, PathSetting, Paths};
+use entry::Entry;
+use std::io;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+use suggester::SuggesterForm;
+
+const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
+const POINTER_GAP: f32 = 12.0;
+const LABEL_WIDTH: f32 = 100.0;
+const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
+
+pub fn run(page: Page, config: Config) -> Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("pass4browser")
+            .with_app_id("pass4browser")
+            .with_inner_size(WINDOW_SIZE)
+            .with_window_level(egui::WindowLevel::AlwaysOnTop),
+        #[cfg(target_os = "macos")]
+        event_loop_builder: Some(Box::new(|builder| {
+            use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+            builder.with_activation_policy(ActivationPolicy::Accessory);
+        })),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "pass4browser",
+        options,
+        Box::new(|cc| {
+            let (events_tx, events) = mpsc::channel();
+            spawn_stdin_reader(cc.egui_ctx.clone(), events_tx.clone());
+            send(&Outgoing::Ready {
+                v: protocol::VERSION,
+            })?;
+            Ok(Box::new(App::new(page, config, events_tx, events)))
+        }),
+    )?;
+    Ok(())
+}
+
+fn send(message: &Outgoing) -> io::Result<()> {
+    protocol::write(&mut io::stdout().lock(), message)
+}
+
+enum Event {
+    Message(Incoming),
+    Disconnected,
+    Decrypted {
+        decryption: u64,
+        result: std::result::Result<String, String>,
+    },
+}
+
+fn spawn_stdin_reader(ctx: egui::Context, events: Sender<Event>) {
+    thread::spawn(move || {
+        let mut stdin = io::stdin().lock();
+        loop {
+            let event = match protocol::read(&mut stdin) {
+                Ok(Some(message)) => Event::Message(message),
+                Ok(None) => Event::Disconnected,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    Event::Disconnected
+                }
+            };
+            let disconnected = matches!(event, Event::Disconnected);
+            let _ = events.send(event);
+            ctx.request_repaint();
+            if disconnected {
+                break;
+            }
+        }
+    });
+}
+
+pub enum Action {
+    Open(String),
+    ShowEntries,
+    Autofill,
+    ConfigureSuggester,
+    SaveSuggester(LoginSuggester),
+    CancelSuggester,
+    SetCopyOtp(bool),
+    SetPath(PathSetting, String),
+    Copy(&'static str, String),
+}
+
+enum View {
+    Entries,
+    Decrypting(String),
+    Entry(Entry),
+    Suggester(Entry, SuggesterForm),
+}
+
+struct App {
+    page: Page,
+    config: Config,
+    paths: Paths,
+    events_tx: Sender<Event>,
+    events: Receiver<Event>,
+    entries: Entries,
+    view: View,
+    error: String,
+    notice: String,
+    decryption: u64,
+    last_fill: u64,
+    pending_fill: Option<u64>,
+    copied: Option<(&'static str, Instant)>,
+    placed: bool,
+}
+
+impl App {
+    fn new(page: Page, config: Config, events_tx: Sender<Event>, events: Receiver<Event>) -> App {
+        let mut app = App {
+            page,
+            paths: Paths::detect(&config),
+            config,
+            events_tx,
+            events,
+            entries: Entries::default(),
+            view: View::Entries,
+            error: String::new(),
+            notice: String::new(),
+            decryption: 0,
+            last_fill: 0,
+            pending_fill: None,
+            copied: None,
+            placed: false,
+        };
+        app.load_entries();
+        app
+    }
+
+    fn load_entries(&mut self) {
+        let listed = match self.config.detect_store() {
+            Some(store) => store::list(&store, self.page.hostname()),
+            None => Err("password store not found".into()),
+        };
+        match listed {
+            Ok((list, domain)) => self.entries.reset(list, domain),
+            Err(e) => {
+                self.entries.reset(Vec::new(), String::new());
+                self.error = e.to_string();
+            }
+        }
+    }
+
+    fn save_config(&mut self) {
+        if let Err(e) = self.config.save() {
+            self.error = e.to_string();
+        }
+        self.paths = Paths::detect(&self.config);
+    }
+
+    fn show_entries(&mut self) {
+        self.decryption += 1;
+        self.view = View::Entries;
+        self.entries.focus_search();
+    }
+
+    fn open(&mut self, path: String, ctx: &egui::Context) {
+        let Some(gpg) = self.config.detect_gpg() else {
+            self.error = "gpg not found".into();
+            return;
+        };
+        let Some(store) = self.config.detect_store() else {
+            self.error = "password store not found".into();
+            return;
+        };
+        self.decryption += 1;
+        let decryption = self.decryption;
+        self.view = View::Decrypting(path.clone());
+        let events = self.events_tx.clone();
+        let ctx = ctx.clone();
+        thread::spawn(move || {
+            let result = store::decrypt(&gpg, &store, &path).map_err(|e| e.to_string());
+            let _ = events.send(Event::Decrypted { decryption, result });
+            ctx.request_repaint();
+        });
+    }
+
+    fn autofill(&mut self) {
+        let View::Entry(entry) = &self.view else {
+            return;
+        };
+        let otp = entry.otp_code();
+        if self.config.automatically_copy_otp_on_autofill
+            && let Some(code) = &otp
+            && let Err(e) = clipboard::copy(code)
+        {
+            self.error = e.to_string();
+        }
+        let non_empty = |value: &str| Some(value.to_string()).filter(|value| !value.is_empty());
+        self.last_fill += 1;
+        let fill = Outgoing::Fill {
+            id: self.last_fill,
+            origin: self.page.origin.clone(),
+            login: non_empty(&entry.login),
+            password: non_empty(&entry.password),
+            otp,
+        };
+        match send(&fill) {
+            Ok(()) => self.pending_fill = Some(self.last_fill),
+            Err(e) => self.error = e.to_string(),
+        }
+    }
+
+    fn apply(&mut self, action: Action, ctx: &egui::Context) {
+        self.error.clear();
+        self.notice.clear();
+        match action {
+            Action::Open(path) => self.open(path, ctx),
+            Action::ShowEntries => self.show_entries(),
+            Action::Autofill => self.autofill(),
+            Action::ConfigureSuggester => {
+                if let View::Entry(entry) = std::mem::replace(&mut self.view, View::Entries) {
+                    let form = SuggesterForm::new(&self.config.default_login_suggester);
+                    self.view = View::Suggester(entry, form);
+                }
+            }
+            Action::CancelSuggester => {
+                if let View::Suggester(entry, _) = std::mem::replace(&mut self.view, View::Entries)
+                {
+                    self.view = View::Entry(entry);
+                }
+            }
+            Action::SaveSuggester(suggester) => {
+                self.config.default_login_suggester = suggester;
+                self.save_config();
+                if let View::Suggester(entry, _) = std::mem::replace(&mut self.view, View::Entries)
+                {
+                    let entry = Entry::new(
+                        entry.path,
+                        entry.plaintext,
+                        &self.config.default_login_suggester,
+                    );
+                    self.view = View::Entry(entry);
+                }
+            }
+            Action::SetCopyOtp(copy) => {
+                self.config.automatically_copy_otp_on_autofill = copy;
+                self.save_config();
+            }
+            Action::SetPath(setting, value) => {
+                let value = (!value.is_empty()).then(|| value.into());
+                match setting {
+                    PathSetting::Gpg => self.config.gpg_path = value,
+                    PathSetting::Store => self.config.store_dir = value,
+                }
+                self.save_config();
+                self.load_entries();
+            }
+            Action::Copy(key, text) => match clipboard::copy(&text) {
+                Ok(()) => self.copied = Some((key, Instant::now())),
+                Err(e) => self.error = e.to_string(),
+            },
+        }
+    }
+
+    fn handle(&mut self, event: Event, ctx: &egui::Context) {
+        match event {
+            Event::Message(Incoming::Page { page, focus }) => {
+                let rerank = page.hostname() != self.page.hostname();
+                self.page = page;
+                if rerank && matches!(self.view, View::Entries) {
+                    self.load_entries();
+                }
+                if focus {
+                    ctx.send_viewport_cmd(ViewportCommand::Focus);
+                }
+            }
+            Event::Message(Incoming::FillResult {
+                id,
+                ok,
+                filled,
+                error_msg,
+            }) => {
+                if self.pending_fill != Some(id) {
+                    return;
+                }
+                self.pending_fill = None;
+                if !ok {
+                    self.error = error_msg;
+                } else if filled
+                    .iter()
+                    .any(|kind| matches!(kind, FieldKind::Password | FieldKind::Otp))
+                {
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                } else if filled.is_empty() {
+                    self.error = "No login fields found on this page".into();
+                } else {
+                    self.notice = "Filled the login".into();
+                }
+            }
+            Event::Message(Incoming::Start { .. }) => {
+                eprintln!("error: unexpected `start`");
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+            Event::Disconnected => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Event::Decrypted { decryption, result } => {
+                if decryption != self.decryption {
+                    return;
+                }
+                let View::Decrypting(path) = std::mem::replace(&mut self.view, View::Entries)
+                else {
+                    return;
+                };
+                match result {
+                    Ok(plaintext) => {
+                        self.view = View::Entry(Entry::new(
+                            path,
+                            plaintext,
+                            &self.config.default_login_suggester,
+                        ));
+                    }
+                    Err(e) => {
+                        self.error = e;
+                        self.show_entries();
+                    }
+                }
+            }
+        }
+    }
+
+    fn place_window(&self, ctx: &egui::Context) {
+        let pixels_per_point = ctx
+            .input(|i| i.viewport().native_pixels_per_point)
+            .unwrap_or(1.0);
+        if let Some(pointer) = pointer::locate(pixels_per_point) {
+            let size = ctx
+                .input(|i| i.viewport().outer_rect)
+                .map_or(WINDOW_SIZE, |rect| rect.size());
+            let max = (pointer.screen.max - size).max(pointer.screen.min);
+            let position = pos2(
+                pointer.position.x - size.x / 2.0,
+                pointer.position.y + POINTER_GAP,
+            );
+            ctx.send_viewport_cmd(ViewportCommand::OuterPosition(
+                position.clamp(pointer.screen.min, max),
+            ));
+        }
+        ctx.send_viewport_cmd(ViewportCommand::Focus);
+    }
+
+    fn copied(&self, ctx: &egui::Context) -> Option<&'static str> {
+        let (key, at) = self.copied?;
+        let remaining = COPIED_FEEDBACK.checked_sub(at.elapsed())?;
+        ctx.request_repaint_after(remaining);
+        Some(key)
+    }
+}
+
+impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        while let Ok(event) = self.events.try_recv() {
+            self.handle(event, ctx);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        if !self.placed {
+            self.placed = true;
+            self.place_window(&ctx);
+        }
+        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
+        let copied = self.copied(&ctx);
+        let action = CentralPanel::default()
+            .show(ui, |ui| {
+                ui.weak(format!("Autofill into {}", self.page.origin));
+                if !self.error.is_empty() {
+                    ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                }
+                if !self.notice.is_empty() {
+                    ui.label(&self.notice);
+                }
+                ui.add_space(4.0);
+                match &mut self.view {
+                    View::Entries => self.entries.show(ui, &self.paths, copied),
+                    View::Decrypting(path) => decrypting(ui, path),
+                    View::Entry(entry) => {
+                        entry.show(ui, self.config.automatically_copy_otp_on_autofill, copied)
+                    }
+                    View::Suggester(_, form) => form.show(ui),
+                }
+            })
+            .inner;
+        if let Some(action) = action {
+            self.apply(action, &ctx);
+        }
+    }
+}
+
+fn decrypting(ui: &mut Ui, path: &str) -> Option<Action> {
+    ui.label(format!("Waiting for gpg decryption of {path}"));
+    let mut action = cancel_pressed(ui).then_some(Action::ShowEntries);
+    actions(ui, |ui| {
+        if cancel_button(ui).clicked() {
+            action = Some(Action::ShowEntries);
+        }
+    });
+    action
+}
+
+/// `add_contents` is laid out from right to left, so that a field added last takes the remaining width
+fn row<R>(ui: &mut Ui, label: &str, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        let height = ui.spacing().interact_size.y;
+        ui.allocate_ui_with_layout(
+            vec2(LABEL_WIDTH, height),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.set_min_width(LABEL_WIDTH);
+                ui.label(label);
+            },
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), add_contents)
+            .inner
+    })
+    .inner
+}
+
+fn actions(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    ui.add_space(4.0);
+    ui.with_layout(Layout::right_to_left(Align::Center), add_contents);
+}
+
+fn field(text: &mut dyn egui::TextBuffer) -> TextEdit<'_> {
+    TextEdit::singleline(text).desired_width(f32::INFINITY)
+}
+
+fn icon_button(ui: &mut Ui, icon: &str, hover: &str) -> Response {
+    ui.button(icon).on_hover_text(hover)
+}
+
+fn copy_button(ui: &mut Ui, key: &'static str, copied: Option<&'static str>, hover: &str) -> bool {
+    icon_button(ui, if copied == Some(key) { "✔" } else { "🗐" }, hover).clicked()
+}
+
+fn cancel_button(ui: &mut Ui) -> Response {
+    ui.add(Button::new("Cancel")).on_hover_text("c")
+}
+
+fn cancel_pressed(ui: &mut Ui) -> bool {
+    !ui.ctx().text_edit_focused() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::C))
+}
+
+fn submit_pressed(ui: &mut Ui) -> bool {
+    let ctx = ui.ctx();
+    (ctx.memory(|m| m.focused()).is_none() || ctx.text_edit_focused())
+        && ui.input(|i| i.key_pressed(Key::Enter))
+}

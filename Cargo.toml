@@ -6,8 +6,19 @@ rust-version = "1.100.0"
 license = "MIT"
 
 [dependencies]
+arboard = { version = "3", default-features = false }
+eframe = "0.37"
 hmac = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
 sha2 = "0.10"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSEvent", "NSScreen", "NSResponder", "NSGraphics", "std"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSGeometry", "NSArray", "std"] }
+winit = { version = "0.30", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+x11rb = "0.13"

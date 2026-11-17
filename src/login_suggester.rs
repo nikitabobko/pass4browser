@@ -21,7 +21,7 @@ pub enum LoginSuggester {
     },
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum LineFormat {
     #[default]

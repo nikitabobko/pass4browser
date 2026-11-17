@@ -1,0 +1,206 @@
+use super::{
+    Action, actions, cancel_button, cancel_pressed, copy_button, field, icon_button, row,
+    submit_pressed,
+};
+use crate::login_suggester::LoginSuggester;
+use crate::otp;
+use eframe::egui::text::LayoutJob;
+use eframe::egui::{
+    Align, Button, Frame, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui,
+};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub struct Entry {
+    pub path: String,
+    pub plaintext: String,
+    pub login: String,
+    pub password: String,
+    /// Logins with the names of the suggesters that found them
+    logins: Vec<(String, String)>,
+    otp_uri: Option<String>,
+    password_revealed: bool,
+    raw_revealed: bool,
+    alternatives_open: bool,
+}
+
+impl Entry {
+    pub fn new(path: String, plaintext: String, default_suggester: &LoginSuggester) -> Entry {
+        let lines: Vec<&str> = plaintext.lines().collect();
+        let login = default_suggester.suggest(&path, &lines);
+        let mut logins: Vec<(String, String)> = login
+            .iter()
+            .map(|login| (login.clone(), "default".into()))
+            .collect();
+        for suggester in LoginSuggester::builtins() {
+            if let Some(alternative) = suggester.suggest(&path, &lines)
+                && !logins.iter().any(|(login, _)| *login == alternative)
+            {
+                let name = serde_json::to_value(&suggester).unwrap()["_type"]
+                    .as_str()
+                    .unwrap()
+                    .to_string();
+                logins.push((alternative, name));
+            }
+        }
+        Entry {
+            login: login.unwrap_or_default(),
+            password: lines.first().unwrap_or(&"").to_string(),
+            logins,
+            otp_uri: lines
+                .iter()
+                .find(|line| line.starts_with("otpauth://"))
+                .map(|line| line.to_string()),
+            password_revealed: false,
+            raw_revealed: false,
+            alternatives_open: false,
+            path,
+            plaintext,
+        }
+    }
+
+    fn otp(&self, now: u64) -> Option<Result<(String, u64), String>> {
+        self.otp_uri.as_ref().map(|uri| otp::totp(uri, now))
+    }
+
+    pub fn otp_code(&self) -> Option<String> {
+        self.otp(now().as_secs())?.ok().map(|(code, _)| code)
+    }
+
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        copy_otp_on_autofill: bool,
+        copied: Option<&'static str>,
+    ) -> Option<Action> {
+        let mut action = if cancel_pressed(ui) {
+            Some(Action::ShowEntries)
+        } else {
+            submit_pressed(ui).then_some(Action::Autofill)
+        };
+        let now = now();
+        let otp = self.otp(now.as_secs());
+        if let Some(Ok((_, expires_at))) = &otp {
+            ui.ctx()
+                .request_repaint_after(Duration::from_secs(*expires_at).saturating_sub(now));
+        }
+
+        row(ui, "login:", |ui| {
+            if icon_button(ui, "⚙", "Configure the default login suggester").clicked() {
+                action = Some(Action::ConfigureSuggester);
+            }
+            let toggle = ui.add_enabled(!self.logins.is_empty(), Button::new("⏷"));
+            if toggle.on_hover_text("Other suggested logins").clicked() {
+                self.alternatives_open = !self.alternatives_open;
+            }
+            ui.add(field(&mut self.login));
+        });
+        if self.alternatives_open {
+            ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+                for (login, suggester) in &self.logins {
+                    if ui.button(alternative_text(ui, login, suggester)).clicked() {
+                        self.login = login.clone();
+                        self.alternatives_open = false;
+                    }
+                }
+            });
+        }
+
+        row(ui, "password:", |ui| {
+            if icon_button(ui, "👁", "Reveal password").clicked() {
+                self.password_revealed = !self.password_revealed;
+            }
+            if copy_button(ui, "password", copied, "Copy password") {
+                action = Some(Action::Copy("password", self.password.clone()));
+            }
+            ui.add(field(&mut self.password).password(!self.password_revealed));
+        });
+
+        row(ui, "otp:", |ui| match &otp {
+            Some(Ok((code, _))) => {
+                if copy_button(ui, "otp", copied, "Copy OTP code") {
+                    action = Some(Action::Copy("otp", code.clone()));
+                }
+                ui.add(field(&mut code.as_str()));
+            }
+            Some(Err(error_msg)) => {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.colored_label(ui.visuals().error_fg_color, error_msg);
+                });
+            }
+            None => {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.weak("not presented")
+                });
+            }
+        });
+
+        row(ui, "raw:", |ui| {
+            if icon_button(ui, "👁", "Reveal the decrypted file").clicked() {
+                self.raw_revealed = !self.raw_revealed;
+            }
+            if !self.raw_revealed {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.monospace("•".repeat(8))
+                });
+            }
+        });
+        if self.raw_revealed {
+            Frame::group(ui.style()).show(ui, |ui| {
+                ScrollArea::both().max_height(240.0).show(ui, |ui| {
+                    ui.add(
+                        Label::new(RichText::new(self.plaintext.trim_end()).monospace()).extend(),
+                    );
+                });
+            });
+        }
+
+        let mut copy_otp = copy_otp_on_autofill;
+        if ui
+            .checkbox(&mut copy_otp, "Copy OTP automatically (if presented)")
+            .changed()
+        {
+            action = Some(Action::SetCopyOtp(copy_otp));
+        }
+
+        actions(ui, |ui| {
+            let copies_otp = copy_otp_on_autofill && matches!(otp, Some(Ok(_)));
+            let label = if copies_otp {
+                "Autofill & copy OTP"
+            } else {
+                "Autofill"
+            };
+            if ui.button(label).on_hover_text("Enter").clicked() {
+                action = Some(Action::Autofill);
+            }
+            if cancel_button(ui).clicked() {
+                action = Some(Action::ShowEntries);
+            }
+        });
+        action
+    }
+}
+
+fn now() -> Duration {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
+fn alternative_text(ui: &Ui, login: &str, suggester: &str) -> LayoutJob {
+    let color = ui.visuals().text_color();
+    let mut job = LayoutJob::default();
+    job.append(
+        login,
+        0.0,
+        TextFormat::simple(TextStyle::Monospace.resolve(ui.style()), color),
+    );
+    job.append(
+        &format!(" ({suggester})"),
+        0.0,
+        TextFormat::simple(
+            TextStyle::Button.resolve(ui.style()),
+            ui.visuals().weak_text_color(),
+        ),
+    );
+    job
+}
