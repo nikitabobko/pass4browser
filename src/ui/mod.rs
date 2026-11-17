@@ -10,6 +10,10 @@ use eframe::egui::{
     self, Align, Button, CentralPanel, Key, Layout, Modifiers, Response, TextEdit, Ui, Vec2,
     ViewportCommand, pos2, vec2,
 };
+use egui_material_icons::MaterialIcon;
+use egui_material_icons::icons::{
+    ICON_CHECK, ICON_CONTENT_COPY, ICON_VISIBILITY, ICON_VISIBILITY_OFF,
+};
 use entries::{Entries, PathSetting, Paths};
 use entry::Entry;
 use std::io;
@@ -22,6 +26,8 @@ const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
 const POINTER_GAP: f32 = 12.0;
 const LABEL_WIDTH: f32 = 100.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
+const ICON_SIZE: f32 = 16.0;
+const ICON_BUTTON_SIZE: f32 = 24.0;
 
 pub fn run(page: Page, config: Config) -> Result<()> {
     let options = eframe::NativeOptions {
@@ -41,6 +47,7 @@ pub fn run(page: Page, config: Config) -> Result<()> {
         "pass4browser",
         options,
         Box::new(|cc| {
+            egui_material_icons::initialize(&cc.egui_ctx);
             let (events_tx, events) = mpsc::channel();
             spawn_stdin_reader(cc.egui_ctx.clone(), events_tx.clone());
             send(&Outgoing::Ready {
@@ -452,12 +459,28 @@ fn field(text: &mut dyn egui::TextBuffer) -> TextEdit<'_> {
     TextEdit::singleline(text).desired_width(f32::INFINITY)
 }
 
-fn icon_button(ui: &mut Ui, icon: &str, hover: &str) -> Response {
-    ui.button(icon).on_hover_text(hover)
+fn icon_button(ui: &mut Ui, icon: MaterialIcon, hover: &str) -> Response {
+    let button = Button::new(icon.rich_text().size(ICON_SIZE));
+    ui.add_sized([ICON_BUTTON_SIZE, ICON_BUTTON_SIZE], button)
+        .on_hover_text(hover)
 }
 
 fn copy_button(ui: &mut Ui, key: &'static str, copied: Option<&'static str>, hover: &str) -> bool {
-    icon_button(ui, if copied == Some(key) { "✔" } else { "🗐" }, hover).clicked()
+    let icon = if copied == Some(key) {
+        ICON_CHECK
+    } else {
+        ICON_CONTENT_COPY
+    };
+    icon_button(ui, icon, hover).clicked()
+}
+
+fn reveal_button(ui: &mut Ui, revealed: bool, hover: &str) -> bool {
+    let icon = if revealed {
+        ICON_VISIBILITY_OFF
+    } else {
+        ICON_VISIBILITY
+    };
+    icon_button(ui, icon, hover).clicked()
 }
 
 fn cancel_button(ui: &mut Ui) -> Response {

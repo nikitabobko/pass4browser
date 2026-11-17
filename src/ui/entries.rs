@@ -2,6 +2,7 @@ use super::{Action, copy_button, field, icon_button, row, submit_pressed};
 use crate::config::{self, Config};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{Align, Id, Key, Layout, Modifiers, ScrollArea, TextEdit, Ui};
+use egui_material_icons::icons::ICON_EDIT;
 
 const MAX_SHOWN_ENTRIES: usize = 100;
 
@@ -171,7 +172,7 @@ impl Entries {
     ) -> Option<Action> {
         row(ui, label, |ui| {
             let Some(edit) = self.editing.as_mut().filter(|edit| edit.setting == setting) else {
-                if icon_button(ui, "✏", hover).clicked() {
+                if icon_button(ui, ICON_EDIT, hover).clicked() {
                     self.editing = Some(PathEdit {
                         setting,
                         value: detected.to_string(),

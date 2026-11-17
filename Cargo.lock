@@ -930,6 +930,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "egui_material_icons"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a49b8d9217d02f0344160bff2f04fdc598f3244f65dc04ea7bf6ab74196d419c"
+dependencies = [
+ "egui",
+]
+
+[[package]]
 name = "egui_system_font_provider"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2414,6 +2423,7 @@ version = "0.1.0"
 dependencies = [
  "arboard",
  "eframe",
+ "egui_material_icons",
  "hmac",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",

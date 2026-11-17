@@ -1,13 +1,12 @@
 use super::{
-    Action, actions, cancel_button, cancel_pressed, copy_button, field, icon_button, right_aligned,
-    row, submit_pressed,
+    Action, actions, cancel_button, cancel_pressed, copy_button, field, icon_button, reveal_button,
+    right_aligned, row, submit_pressed,
 };
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
 use eframe::egui::text::LayoutJob;
-use eframe::egui::{
-    Align, Button, Frame, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui,
-};
+use eframe::egui::{Align, Frame, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui};
+use egui_material_icons::icons::{ICON_ARROW_DROP_DOWN, ICON_SETTINGS};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub struct Entry {
@@ -85,11 +84,13 @@ impl Entry {
         }
 
         row(ui, "login:", |ui| {
-            if icon_button(ui, "⚙", "Configure the default login suggester").clicked() {
+            if icon_button(ui, ICON_SETTINGS, "Configure the default login suggester").clicked() {
                 action = Some(Action::ConfigureSuggester);
             }
-            let toggle = ui.add_enabled(!self.logins.is_empty(), Button::new("⏷"));
-            if toggle.on_hover_text("Other suggested logins").clicked() {
+            let toggle = ui.add_enabled_ui(!self.logins.is_empty(), |ui| {
+                icon_button(ui, ICON_ARROW_DROP_DOWN, "Other suggested logins")
+            });
+            if toggle.inner.clicked() {
                 self.alternatives_open = !self.alternatives_open;
             }
             ui.add(field(&mut self.login));
@@ -106,7 +107,7 @@ impl Entry {
         }
 
         row(ui, "password:", |ui| {
-            if icon_button(ui, "👁", "Reveal password").clicked() {
+            if reveal_button(ui, self.password_revealed, "Reveal password") {
                 self.password_revealed = !self.password_revealed;
             }
             if copy_button(ui, "password", copied, "Copy password") {
@@ -135,7 +136,7 @@ impl Entry {
         });
 
         row(ui, "raw:", |ui| {
-            if icon_button(ui, "👁", "Reveal the decrypted file").clicked() {
+            if reveal_button(ui, self.raw_revealed, "Reveal the decrypted file") {
                 self.raw_revealed = !self.raw_revealed;
             }
             if !self.raw_revealed {
