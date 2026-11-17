@@ -205,7 +205,11 @@ impl Entry {
                 .size()
                 .x;
             let min_size = vec2(widest + 2.0 * ui.spacing().button_padding.x, 0.0);
-            let autofill = ui.add(Button::new(label).min_size(min_size));
+            let selection = ui.visuals().selection;
+            let autofill = Button::new(RichText::new(label).color(selection.stroke.color))
+                .fill(selection.bg_fill)
+                .min_size(min_size);
+            let autofill = ui.add(autofill);
             if autofill.on_hover_text("Enter").clicked() {
                 action = Some(Action::Autofill);
             }
