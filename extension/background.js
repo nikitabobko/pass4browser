@@ -1,18 +1,44 @@
 const HOST_NAME = 'pass4browser'
 const PROTOCOL_VERSION = 1
 
+let popupPort
+let decryptedWhilePopupClosed
+
+chrome.runtime.onConnect.addListener(port => {
+  popupPort = port
+  port.onDisconnect.addListener(() => {
+    if (popupPort === port) popupPort = undefined
+  })
+})
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   handle(message).then(sendResponse, error => sendResponse({ ok: false, error_msg: error.message }))
   return true
 })
 
-async function handle({ host, fill }) {
+async function askHost(request) {
+  try {
+    return await chrome.runtime.sendNativeMessage(HOST_NAME, { v: PROTOCOL_VERSION, ...request })
+  } catch (error) {
+    throw new Error(`${error.message} Is the native host installed? Run \`pass4browser install\`.`)
+  }
+}
+
+async function handle({ host, fill, takeDecrypted }) {
+  if (takeDecrypted) {
+    const decrypted = decryptedWhilePopupClosed
+    decryptedWhilePopupClosed = undefined
+    return { ok: true, decrypted }
+  }
   if (host) {
-    try {
-      return await chrome.runtime.sendNativeMessage(HOST_NAME, { v: PROTOCOL_VERSION, ...host })
-    } catch (error) {
-      throw new Error(`${error.message} Is the native host installed? Run \`pass4browser install\`.`)
+    const response = await askHost(host)
+    // pinentry takes the focus away from the browser, which closes the popup while the host is still decrypting
+    if (host._cmd === 'get' && response.ok && !popupPort) {
+      decryptedWhilePopupClosed = { entry: host.entry, response }
+      // If the browser refuses, the next manually opened popup picks the entry up
+      chrome.action.openPopup().catch(() => {})
     }
+    return response
   }
   const [{ result: filled }] = await chrome.scripting.executeScript({
     target: { tabId: fill.tabId },

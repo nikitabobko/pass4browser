@@ -104,8 +104,11 @@ for (const form of document.querySelectorAll('.detected')) {
 }
 
 async function showEntry(path) {
+  renderEntry(path, await host({ _cmd: 'get', entry: path }))
+}
+
+function renderEntry(path, { login, password, alternatives, otp, raw }) {
   entry = path
-  const { login, password, alternatives, otp, raw } = await host({ _cmd: 'get', entry })
   rawContent = raw.trimEnd()
   showRaw(false)
   $('login').value = login ?? ''
@@ -252,9 +255,12 @@ $('suggester-view').onsubmit = async event => {
 }
 
 async function init() {
+  chrome.runtime.connect()
   ;[tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   loadConfig()
   loadEntries()
+  const { decrypted } = await send({ takeDecrypted: true })
+  if (decrypted) renderEntry(decrypted.entry, decrypted.response)
 }
 
 init()
