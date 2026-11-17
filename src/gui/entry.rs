@@ -1,6 +1,6 @@
 use super::{
     ACTIONS_GAP, Action, Labels, actions, cancel_button, cancel_pressed, copy_button, field,
-    icon_button, reveal_button, right_aligned, submit_pressed,
+    icon_button, key_hint_label, reveal_button, right_aligned, submit_pressed,
 };
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
@@ -190,12 +190,10 @@ impl Entry {
 
         actions(ui, |ui| {
             let copies_otp = copy_otp_on_autofill && matches!(otp, Some(Ok(_)));
-            let label = if copies_otp {
-                AUTOFILL_AND_COPY_OTP
-            } else {
-                AUTOFILL
-            };
-            let widest = WidgetText::from(AUTOFILL_AND_COPY_OTP)
+            let selection = ui.visuals().selection;
+            let color = selection.stroke.color;
+            let label = |text| key_hint_label(ui, text, "Enter", color, color.gamma_multiply(0.6));
+            let widest = WidgetText::from(label(AUTOFILL_AND_COPY_OTP))
                 .into_galley(
                     ui,
                     Some(TextWrapMode::Extend),
@@ -205,12 +203,14 @@ impl Entry {
                 .size()
                 .x;
             let min_size = vec2(widest + 2.0 * ui.spacing().button_padding.x, 0.0);
-            let selection = ui.visuals().selection;
-            let autofill = Button::new(RichText::new(label).color(selection.stroke.color))
-                .fill(selection.bg_fill)
-                .min_size(min_size);
-            let autofill = ui.add(autofill);
-            if autofill.on_hover_text("Enter").clicked() {
+            let autofill = Button::new(label(if copies_otp {
+                AUTOFILL_AND_COPY_OTP
+            } else {
+                AUTOFILL
+            }))
+            .fill(selection.bg_fill)
+            .min_size(min_size);
+            if ui.add(autofill).clicked() {
                 action = Some(Action::Autofill);
             }
             if cancel_button(ui).clicked() {

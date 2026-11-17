@@ -540,20 +540,27 @@ fn reveal_button(ui: &mut Ui, revealed: bool, hover: &str) -> bool {
     icon_button(ui, icon, hover).clicked()
 }
 
-fn cancel_button(ui: &mut Ui) -> Response {
+fn key_hint_label(ui: &Ui, text: &str, key: &str, color: Color32, key_color: Color32) -> LayoutJob {
     let font_id = TextStyle::Button.resolve(ui.style());
     let mut label = LayoutJob::default();
+    label.append(text, 0.0, TextFormat::simple(font_id.clone(), color));
     label.append(
-        "Cancel",
-        0.0,
-        TextFormat::simple(font_id.clone(), Color32::PLACEHOLDER),
-    );
-    label.append(
-        "Esc",
+        key,
         ui.spacing().item_spacing.x,
-        TextFormat::simple(font_id, ui.visuals().weak_text_color()),
+        TextFormat::simple(font_id, key_color),
     );
-    ui.button(label)
+    label
+}
+
+fn cancel_button(ui: &mut Ui) -> Response {
+    let key_color = ui.visuals().weak_text_color();
+    ui.button(key_hint_label(
+        ui,
+        "Cancel",
+        "Esc",
+        Color32::PLACEHOLDER,
+        key_color,
+    ))
 }
 
 fn cancel_pressed(ui: &mut Ui) -> bool {
