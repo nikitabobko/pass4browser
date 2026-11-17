@@ -93,7 +93,7 @@ impl Entry {
             if toggle.inner.clicked() {
                 self.alternatives_open = !self.alternatives_open;
             }
-            ui.add(field(&mut self.login));
+            ui.add(field(&mut self.login).font(TextStyle::Monospace));
         });
         if self.alternatives_open {
             ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
@@ -113,7 +113,11 @@ impl Entry {
             if copy_button(ui, "password", copied, "Copy password") {
                 action = Some(Action::Copy("password", self.password.clone()));
             }
-            ui.add(field(&mut self.password).password(!self.password_revealed));
+            ui.add(
+                field(&mut self.password)
+                    .font(TextStyle::Monospace)
+                    .password(!self.password_revealed),
+            );
         });
 
         row(ui, "otp:", |ui| match &otp {
@@ -121,7 +125,7 @@ impl Entry {
                 if copy_button(ui, "otp", copied, "Copy OTP code") {
                     action = Some(Action::Copy("otp", code.clone()));
                 }
-                ui.add(field(&mut code.as_str()));
+                ui.add(field(&mut code.as_str()).font(TextStyle::Monospace));
             }
             Some(Err(error_msg)) => {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
