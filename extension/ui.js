@@ -146,7 +146,7 @@ function showRaw(revealed) {
   rawRevealed = revealed
   $('raw').value = revealed ? rawContent : '•'.repeat(8)
   $('raw').style.height = ''
-  if (revealed) $('raw').style.height = `${$('raw').scrollHeight + 2}px`
+  if (revealed) $('raw').style.height = `${$('raw').scrollHeight + $('raw').offsetHeight - $('raw').clientHeight}px`
 }
 
 async function copy(button, text) {
