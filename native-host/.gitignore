@@ -1,1 +1,5 @@
 /target
+
+# Ignore dotfiles by default
+/.*
+!/.gitignore
