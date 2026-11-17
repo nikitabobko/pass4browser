@@ -90,7 +90,7 @@ textarea {
   padding-top: 5px;
 }
 
-#dialog input, #dialog textarea {
+#dialog input, #dialog textarea, #alternatives .login {
   font-family: ui-monospace, monospace;
 }
 
