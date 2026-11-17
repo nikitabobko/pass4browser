@@ -9,8 +9,8 @@ use crate::{Result, clipboard, pointer, store};
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
     self, Align, Button, CentralPanel, Color32, CornerRadius, Key, Layout, Modifiers, Response,
-    Stroke, Style, TextEdit, TextFormat, TextStyle, TextWrapMode, Ui, Vec2, ViewportCommand,
-    WidgetText, pos2, vec2,
+    Style, TextEdit, TextFormat, TextStyle, TextWrapMode, Ui, Vec2, ViewportCommand, WidgetText,
+    pos2, vec2,
 };
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
@@ -543,29 +543,23 @@ fn reveal_button(ui: &mut Ui, revealed: bool, hover: &str) -> bool {
 fn cancel_button(ui: &mut Ui) -> Response {
     let font_id = TextStyle::Button.resolve(ui.style());
     let mut label = LayoutJob::default();
-    let mnemonic = TextFormat {
-        font_id: font_id.clone(),
-        color: Color32::PLACEHOLDER,
-        underline: Stroke::new(1.0, Color32::PLACEHOLDER),
-        ..Default::default()
-    };
-    label.append("C", 0.0, mnemonic);
     label.append(
-        "ancel",
+        "Cancel",
         0.0,
-        TextFormat::simple(font_id, Color32::PLACEHOLDER),
+        TextFormat::simple(font_id.clone(), Color32::PLACEHOLDER),
     );
-    ui.button(label).on_hover_text("c or Esc")
+    label.append(
+        "Esc",
+        ui.spacing().item_spacing.x,
+        TextFormat::simple(font_id, ui.visuals().weak_text_color()),
+    );
+    ui.button(label)
 }
 
 fn cancel_pressed(ui: &mut Ui) -> bool {
-    // Read before `input_mut`, which holds the context lock that these take again
+    // Read before `input_mut`, which holds the context lock that this takes again
     let popup_open = ui.ctx().any_popup_open();
-    let typing = ui.ctx().text_edit_focused();
-    ui.input_mut(|i| {
-        (!popup_open && i.consume_key(Modifiers::NONE, Key::Escape))
-            || (!typing && i.consume_key(Modifiers::NONE, Key::C))
-    })
+    !popup_open && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
 }
 
 fn submit_pressed(ui: &mut Ui) -> bool {
