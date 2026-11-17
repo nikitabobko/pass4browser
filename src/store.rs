@@ -172,12 +172,12 @@ pub fn commit(git: Option<&Path>, store: &Path, files: &[&str], message: &str) -
             Ok(false)
         };
     };
-    let in_repository = Command::new(git)
+    let prefix = Command::new(git)
         .arg("-C")
         .arg(store)
-        .args(["rev-parse", "--is-inside-work-tree"])
+        .args(["rev-parse", "--show-prefix"])
         .output()?;
-    if !in_repository.status.success() {
+    if !prefix.status.success() || !prefix.stdout.trim_ascii().is_empty() {
         return Ok(false);
     }
     for args in [
