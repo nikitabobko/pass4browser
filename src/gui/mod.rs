@@ -438,7 +438,10 @@ impl eframe::App for App {
 }
 
 fn decrypting(ui: &mut Ui, path: &str) -> Option<Action> {
-    ui.label(format!("Waiting for gpg decryption of {path}"));
+    ui.horizontal(|ui| {
+        ui.spinner();
+        ui.label(format!("Waiting for gpg decryption of {path}"));
+    });
     let mut action = cancel_pressed(ui).then_some(Action::ShowEntries);
     actions(ui, |ui| {
         if cancel_button(ui).clicked() {
