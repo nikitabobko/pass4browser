@@ -104,7 +104,8 @@ fn handle(request: Request) -> Result<Value> {
             let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
             let otp = lines
                 .iter()
-                .find_map(|line| otp::totp(line, now))
+                .find(|line| line.starts_with("otpauth://"))
+                .and_then(|line| otp::totp(line, now))
                 .map(|(code, expires_at)| json!({ "code": code, "expires_at": expires_at }));
 
             json!({
