@@ -172,6 +172,11 @@ document.addEventListener('keydown', event => {
   cancel.click()
 })
 
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.target !== document.body) return
+  ;[$('dialog'), $('suggester-view')].find(form => !form.hidden)?.requestSubmit()
+})
+
 function copiesOtp() {
   return $('copy-otp-on-autofill').checked && $('otp').value !== ''
 }
