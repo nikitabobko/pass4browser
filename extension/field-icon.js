@@ -6,21 +6,9 @@ if (!globalThis.pass4browserFieldIcon) {
 
   const container = document.createElement('pass4browser-field-icon')
   const shadow = container.attachShadow({ mode: 'closed' })
+  // Pages with a strict Content-Security-Policy block <style> elements, but not styles set through CSSOM
   shadow.innerHTML = `
-    <style>
-      button {
-        all: initial;
-        position: fixed;
-        z-index: 2147483647;
-        cursor: pointer;
-      }
-      svg {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
-    </style>
-    <svg hidden>
+    <svg>
       <symbol id="icon" viewBox="0 0 128 128">
         <defs>
           <g id="bars" fill="none"><path d="M68 60 V13 L26 83 H68" stroke-linejoin="round"/></g>
@@ -47,6 +35,7 @@ if (!globalThis.pass4browserFieldIcon) {
         <path d="M59 46 V74 H42 Z" fill="#1f2937"/>
       </symbol>
     </svg>`
+  Object.assign(shadow.querySelector('svg').style, { position: 'absolute', width: '0', height: '0', overflow: 'hidden' })
   document.documentElement.append(container)
 
   const icons = new Map()
@@ -54,8 +43,11 @@ if (!globalThis.pass4browserFieldIcon) {
 
   const createIcon = input => {
     const button = document.createElement('button')
-    button.title = 'Fill from pass'
+    button.title = 'Fill from pass4browser'
+    button.style.setProperty('all', 'initial')
+    Object.assign(button.style, { position: 'fixed', zIndex: '2147483647', cursor: 'pointer' })
     button.innerHTML = '<svg><use href="#icon"/></svg>'
+    Object.assign(button.firstChild.style, { display: 'block', width: '100%', height: '100%' })
     // Keeps the focus in the input
     button.onmousedown = event => event.preventDefault()
     button.onclick = event => {
