@@ -1,7 +1,9 @@
 use super::{Action, Labels, copy_button, field, icon_button, submit_pressed};
 use crate::config::{self, Config};
 use eframe::egui::text::{CCursor, CCursorRange};
-use eframe::egui::{Align, Id, Key, Layout, Modifiers, ScrollArea, TextEdit, Ui};
+use eframe::egui::{
+    Align, Event, Id, InputState, Key, Layout, Modifiers, ScrollArea, TextEdit, Ui,
+};
 use egui_material_icons::icons::ICON_EDIT;
 
 const MAX_SHOWN_ENTRIES: usize = 100;
@@ -84,12 +86,10 @@ impl Entries {
 
         let mut moved = false;
         if self.editing.is_none() {
-            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
-                self.selected = (self.selected + 1).min(shown.len().saturating_sub(1));
-                moved = true;
-            }
-            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
-                self.selected = self.selected.saturating_sub(1);
+            let step = ui.input_mut(selection_step);
+            if step != 0 {
+                let last = shown.len().saturating_sub(1);
+                self.selected = self.selected.saturating_add_signed(step).min(last);
                 moved = true;
             }
             if submit_pressed(ui)
@@ -200,4 +200,24 @@ impl Entries {
                 .then_some(Action::SetPath(setting, value))
         })
     }
+}
+
+fn selection_step(input: &mut InputState) -> isize {
+    let mut count = |modifiers, key| input.count_and_consume_key(modifiers, key) as isize;
+    let arrows = count(Modifiers::NONE, Key::ArrowDown) - count(Modifiers::NONE, Key::ArrowUp);
+    let chords: isize = [Modifiers::CTRL, Modifiers::COMMAND, Modifiers::ALT]
+        .into_iter()
+        .map(|modifiers| {
+            count(modifiers, Key::J) + count(modifiers, Key::N)
+                - count(modifiers, Key::K)
+                - count(modifiers, Key::P)
+        })
+        .sum();
+    if chords != 0 {
+        // On macOS, Alt with a letter also types a character, or starts an accent like Alt-N
+        input
+            .events
+            .retain(|event| !matches!(event, Event::Text(_) | Event::Ime(_)));
+    }
+    arrows + chords
 }
