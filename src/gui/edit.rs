@@ -11,7 +11,8 @@ const SAVE: &str = "Save & commit";
 const FOOTER_SPACER: f32 = 8.0;
 
 pub struct EditForm {
-    pub original_path: String,
+    /// `None` for a new account
+    pub original_path: Option<String>,
     pub path: String,
     pub content: String,
     pub saving: bool,
@@ -22,9 +23,20 @@ pub struct EditForm {
 impl EditForm {
     pub fn new(entry: &Entry) -> EditForm {
         EditForm {
-            original_path: entry.path.clone(),
+            original_path: Some(entry.path.clone()),
             path: entry.path.clone(),
             content: entry.plaintext.clone(),
+            saving: false,
+            editing_git_path: None,
+            focus_content: true,
+        }
+    }
+
+    pub fn new_account(path: String) -> EditForm {
+        EditForm {
+            original_path: None,
+            path,
+            content: String::new(),
             saving: false,
             editing_git_path: None,
             focus_content: true,

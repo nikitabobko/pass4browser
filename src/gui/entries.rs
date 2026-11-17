@@ -2,8 +2,8 @@ use super::{Action, Labels, copy_button, field, icon_button, submit_pressed};
 use crate::config::{self, Config};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{
-    Align, Event, Frame, Id, InputState, Key, Layout, Margin, Modifiers, Panel, RichText,
-    ScrollArea, TextEdit, Ui,
+    Align, Event, FocusDirection, Frame, Id, InputState, Key, Layout, Margin, Modifiers, Panel,
+    RichText, ScrollArea, TextEdit, Ui,
 };
 use egui_material_icons::icons::ICON_EDIT;
 
@@ -58,12 +58,14 @@ pub struct Entries {
     selected: usize,
     focus_search: bool,
     editing: Option<PathEdit>,
+    domain: String,
 }
 
 impl Entries {
     pub fn reset(&mut self, list: Vec<String>, domain: String) {
         self.list = list;
-        self.search = domain;
+        self.search = domain.clone();
+        self.domain = domain;
         self.selected = 0;
         self.focus_search();
     }
@@ -92,20 +94,24 @@ impl Entries {
             .filter(|entry| terms.iter().all(|term| entry.to_lowercase().contains(term)))
             .take(MAX_SHOWN_ENTRIES)
             .collect();
-        self.selected = self.selected.min(shown.len().saturating_sub(1));
+        let add_account = shown.len();
+        self.selected = self.selected.min(add_account);
 
         let mut moved = false;
         if self.editing.is_none() {
             let step = ui.input_mut(selection_step);
             if step != 0 {
-                let last = shown.len().saturating_sub(1);
-                self.selected = self.selected.saturating_add_signed(step).min(last);
+                self.selected = self.selected.saturating_add_signed(step).min(add_account);
                 moved = true;
+                // egui also moves the keyboard focus on arrow keys, and Enter would then click the
+                // focused list item instead of opening the selected one
+                ui.memory_mut(|m| m.move_focus(FocusDirection::None));
             }
-            if submit_pressed(ui)
-                && let Some(entry) = shown.get(self.selected)
-            {
-                action = Some(Action::Open(entry.to_string()));
+            if submit_pressed(ui) {
+                action = Some(match shown.get(self.selected) {
+                    Some(entry) => Action::Open(entry.to_string()),
+                    None => Action::AddAccount,
+                });
             }
         }
 
@@ -141,17 +147,29 @@ impl Entries {
                         action = Some(Action::Open(entry.to_string()));
                     }
                 }
+                if shown.is_empty() {
+                    ui.weak(if terms.is_empty() {
+                        "The password store is empty"
+                    } else {
+                        "No matching entries"
+                    });
+                }
+                let selected = self.selected == add_account;
+                let response = ui.selectable_label(selected, "Add account");
+                if moved && selected {
+                    response.scroll_to_me(None);
+                }
+                if response.clicked() {
+                    action = Some(Action::AddAccount);
+                }
             });
         });
-        if shown.is_empty() {
-            ui.weak(if terms.is_empty() {
-                "The password store is empty"
-            } else {
-                "No matching entries"
-            });
-        }
 
         action.or(footer_action)
+    }
+
+    pub fn domain(&self) -> &str {
+        &self.domain
     }
 }
 

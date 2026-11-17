@@ -92,11 +92,21 @@ pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Encrypts `plaintext` into `entry`, and removes `old_entry` if it's a different one
-pub fn save(gpg: &Path, store: &Path, old_entry: &str, entry: &str, plaintext: &str) -> Result<()> {
-    let old_file = entry_file(store, old_entry)?;
+/// Encrypts `plaintext` into `entry`, and removes `old_entry` if it's a different one.
+/// `old_entry` is `None` for a new entry.
+pub fn save(
+    gpg: &Path,
+    store: &Path,
+    old_entry: Option<&str>,
+    entry: &str,
+    plaintext: &str,
+) -> Result<()> {
+    let old_file = old_entry
+        .filter(|old_entry| *old_entry != entry)
+        .map(|old_entry| entry_file(store, old_entry))
+        .transpose()?;
     let file = entry_file(store, entry)?;
-    if entry != old_entry && file.exists() {
+    if old_entry != Some(entry) && file.exists() {
         return Err(format!("{entry} already exists").into());
     }
     let recipients = recipients(store, entry)?;
@@ -122,7 +132,7 @@ pub fn save(gpg: &Path, store: &Path, old_entry: &str, entry: &str, plaintext: &
         return Err(String::from_utf8_lossy(&output.stderr).trim().into());
     }
     fs::rename(encrypted, &file)?;
-    if entry != old_entry {
+    if let Some(old_file) = old_file {
         fs::remove_file(&old_file)?;
         let mut dir = old_file.parent();
         while let Some(empty) = dir.filter(|dir| *dir != store && fs::remove_dir(dir).is_ok()) {

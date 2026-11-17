@@ -136,6 +136,7 @@ pub enum Action {
     SetPath(PathSetting, String),
     Copy(&'static str, String),
     Edit,
+    AddAccount,
     CancelEdit,
     SaveEdit,
     Error(String),
@@ -146,7 +147,8 @@ enum View {
     Decrypting(String),
     Entry(Entry),
     Suggester(Entry, SuggesterForm),
-    Edit(Entry, EditForm),
+    /// The entry to return to on Cancel, `None` when adding an account
+    Edit(Option<Entry>, EditForm),
 }
 
 struct App {
@@ -317,14 +319,18 @@ impl App {
             Action::Edit => {
                 if let View::Entry(entry) = std::mem::replace(&mut self.view, View::Entries) {
                     let form = EditForm::new(&entry);
-                    self.view = View::Edit(entry, form);
+                    self.view = View::Edit(Some(entry), form);
                 }
             }
-            Action::CancelEdit => {
-                if let View::Edit(entry, _) = std::mem::replace(&mut self.view, View::Entries) {
-                    self.view = View::Entry(entry);
-                }
+            Action::AddAccount => {
+                let form = EditForm::new_account(self.entries.domain().to_string());
+                self.view = View::Edit(None, form);
             }
+            Action::CancelEdit => match std::mem::replace(&mut self.view, View::Entries) {
+                View::Edit(Some(entry), _) => self.view = View::Entry(entry),
+                View::Edit(None, _) => self.show_entries(),
+                view => self.view = view,
+            },
             Action::SaveEdit => self.save_edit(ctx),
             Action::Error(error) => self.error = error,
         }
@@ -354,16 +360,24 @@ impl App {
         let ctx = ctx.clone();
         thread::spawn(move || {
             let saved = || {
-                store::save(&gpg, &store, &old_path, &path, &content)?;
-                let (files, message) = if path == old_path {
-                    let message = format!("Edit password for {path} using pass4browser.");
-                    (vec![format!("{path}.gpg")], message)
-                } else {
-                    let message = format!("Rename {old_path} to {path} using pass4browser.");
-                    (
-                        vec![format!("{path}.gpg"), format!("{old_path}.gpg")],
-                        message,
-                    )
+                store::save(&gpg, &store, old_path.as_deref(), &path, &content)?;
+                let (files, message) = match old_path {
+                    None => {
+                        let message =
+                            format!("Add given password for {path} to store using pass4browser.");
+                        (vec![format!("{path}.gpg")], message)
+                    }
+                    Some(old_path) if old_path == path => {
+                        let message = format!("Edit password for {path} using pass4browser.");
+                        (vec![format!("{path}.gpg")], message)
+                    }
+                    Some(old_path) => {
+                        let message = format!("Rename {old_path} to {path} using pass4browser.");
+                        (
+                            vec![format!("{path}.gpg"), format!("{old_path}.gpg")],
+                            message,
+                        )
+                    }
                 };
                 let files: Vec<&str> = files.iter().map(String::as_str).collect();
                 store::commit(git.as_deref(), &store, &files, &message)
