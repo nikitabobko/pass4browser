@@ -6,7 +6,7 @@ mod otp;
 mod pointer;
 mod protocol;
 mod store;
-mod ui;
+mod gui;
 
 use config::Config;
 use protocol::Outgoing;
@@ -49,5 +49,5 @@ fn exit_on_error(result: Result<()>) {
 
 fn run_session() -> Result<()> {
     let page = protocol::read_start(&mut io::stdin().lock())?;
-    ui::run(page, Config::load()?)
+    gui::run(page, Config::load()?)
 }
