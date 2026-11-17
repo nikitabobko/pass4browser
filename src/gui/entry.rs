@@ -1,6 +1,6 @@
 use super::{
-    Action, Labels, actions, cancel_button, cancel_pressed, copy_button, field, icon_button,
-    reveal_button, right_aligned, submit_pressed,
+    ACTIONS_GAP, Action, Labels, actions, cancel_button, cancel_pressed, copy_button, field,
+    icon_button, reveal_button, right_aligned, submit_pressed,
 };
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
@@ -8,6 +8,8 @@ use eframe::egui::text::LayoutJob;
 use eframe::egui::{Align, Frame, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui};
 use egui_material_icons::icons::{ICON_ARROW_DROP_DOWN, ICON_SETTINGS};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const MIN_RAW_HEIGHT: f32 = 80.0;
 
 pub struct Entry {
     pub path: String,
@@ -151,9 +153,17 @@ impl Entry {
             }
         });
         if self.raw_revealed {
+            let frame = Frame::group(ui.style());
+            let spacing = ui.spacing();
+            let below = 2.0 * (spacing.interact_size.y + spacing.item_spacing.y)
+                + ACTIONS_GAP
+                + frame.total_margin().sum().y;
+            let height = (ui.available_height() - below).max(MIN_RAW_HEIGHT);
             labels.indented(ui, |ui| {
-                Frame::group(ui.style()).show(ui, |ui| {
-                    ScrollArea::both().max_height(240.0).show(ui, |ui| {
+                frame.show(ui, |ui| {
+                    ui.set_min_height(height);
+                    let scroll_area = ScrollArea::both().max_height(height).auto_shrink(false);
+                    scroll_area.show(ui, |ui| {
                         ui.add(
                             Label::new(RichText::new(self.plaintext.trim_end()).monospace())
                                 .extend(),

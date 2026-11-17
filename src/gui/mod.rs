@@ -29,6 +29,7 @@ const POINTER_GAP: f32 = 12.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
 const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
+const ACTIONS_GAP: f32 = 4.0;
 
 pub fn run(page: Page, config: Config) -> Result<()> {
     let options = eframe::NativeOptions {
@@ -502,7 +503,7 @@ impl Labels {
 }
 
 fn actions(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
-    ui.add_space(4.0);
+    ui.add_space(ACTIONS_GAP);
     right_aligned(ui, add_contents);
 }
 
