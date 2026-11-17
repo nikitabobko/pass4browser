@@ -5,11 +5,16 @@ use super::{
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
 use eframe::egui::text::LayoutJob;
-use eframe::egui::{Align, Frame, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui};
+use eframe::egui::{
+    Align, Button, Frame, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, TextWrapMode,
+    Ui, WidgetText, vec2,
+};
 use egui_material_icons::icons::{ICON_ARROW_DROP_DOWN, ICON_SETTINGS};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MIN_RAW_HEIGHT: f32 = 80.0;
+const AUTOFILL: &str = "Autofill";
+const AUTOFILL_AND_COPY_OTP: &str = "Autofill & copy OTP";
 
 pub struct Entry {
     pub path: String,
@@ -186,11 +191,22 @@ impl Entry {
         actions(ui, |ui| {
             let copies_otp = copy_otp_on_autofill && matches!(otp, Some(Ok(_)));
             let label = if copies_otp {
-                "Autofill & copy OTP"
+                AUTOFILL_AND_COPY_OTP
             } else {
-                "Autofill"
+                AUTOFILL
             };
-            if ui.button(label).on_hover_text("Enter").clicked() {
+            let widest = WidgetText::from(AUTOFILL_AND_COPY_OTP)
+                .into_galley(
+                    ui,
+                    Some(TextWrapMode::Extend),
+                    f32::INFINITY,
+                    TextStyle::Button,
+                )
+                .size()
+                .x;
+            let min_size = vec2(widest + 2.0 * ui.spacing().button_padding.x, 0.0);
+            let autofill = ui.add(Button::new(label).min_size(min_size));
+            if autofill.on_hover_text("Enter").clicked() {
                 action = Some(Action::Autofill);
             }
             if cancel_button(ui).clicked() {
