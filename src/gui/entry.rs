@@ -1,6 +1,6 @@
 use super::{
-    Action, actions, cancel_button, cancel_pressed, copy_button, field, icon_button, reveal_button,
-    right_aligned, row, submit_pressed,
+    Action, Labels, actions, cancel_button, cancel_pressed, copy_button, field, icon_button,
+    reveal_button, right_aligned, submit_pressed,
 };
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
@@ -76,6 +76,7 @@ impl Entry {
         } else {
             submit_pressed(ui).then_some(Action::Autofill)
         };
+        let labels = Labels::new(ui, &["login:", "password:", "otp:", "raw:"]);
         let now = now();
         let otp = self.otp(now.as_secs());
         if let Some(Ok((_, expires_at))) = &otp {
@@ -83,7 +84,7 @@ impl Entry {
                 .request_repaint_after(Duration::from_secs(*expires_at).saturating_sub(now));
         }
 
-        row(ui, "login:", |ui| {
+        labels.row(ui, "login:", |ui| {
             if icon_button(ui, ICON_SETTINGS, "Configure the default login suggester").clicked() {
                 action = Some(Action::ConfigureSuggester);
             }
@@ -96,7 +97,7 @@ impl Entry {
             ui.add(field(&mut self.login).font(TextStyle::Monospace));
         });
         if self.alternatives_open {
-            ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+            labels.indented(ui, |ui| {
                 for (login, suggester) in &self.logins {
                     if ui.button(alternative_text(ui, login, suggester)).clicked() {
                         self.login = login.clone();
@@ -106,7 +107,7 @@ impl Entry {
             });
         }
 
-        row(ui, "password:", |ui| {
+        labels.row(ui, "password:", |ui| {
             if reveal_button(ui, self.password_revealed, "Reveal password") {
                 self.password_revealed = !self.password_revealed;
             }
@@ -120,7 +121,7 @@ impl Entry {
             );
         });
 
-        row(ui, "otp:", |ui| match &otp {
+        labels.row(ui, "otp:", |ui| match &otp {
             Some(Ok((code, _))) => {
                 if copy_button(ui, "otp", copied, "Copy OTP code") {
                     action = Some(Action::Copy("otp", code.clone()));
@@ -139,7 +140,7 @@ impl Entry {
             }
         });
 
-        row(ui, "raw:", |ui| {
+        labels.row(ui, "raw:", |ui| {
             if reveal_button(ui, self.raw_revealed, "Reveal the decrypted file") {
                 self.raw_revealed = !self.raw_revealed;
             }

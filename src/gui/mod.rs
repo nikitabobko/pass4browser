@@ -9,7 +9,8 @@ use crate::{Result, clipboard, pointer, store};
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
     self, Align, Button, CentralPanel, Color32, CornerRadius, Key, Layout, Modifiers, Response,
-    Stroke, Style, TextEdit, TextFormat, TextStyle, Ui, Vec2, ViewportCommand, pos2, vec2,
+    Stroke, Style, TextEdit, TextFormat, TextStyle, TextWrapMode, Ui, Vec2, ViewportCommand,
+    WidgetText, pos2, vec2,
 };
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
@@ -25,7 +26,6 @@ use suggester::SuggesterForm;
 
 const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
 const POINTER_GAP: f32 = 12.0;
-const LABEL_WIDTH: f32 = 100.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
 const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
@@ -447,22 +447,58 @@ fn decrypting(ui: &mut Ui, path: &str) -> Option<Action> {
     action
 }
 
-/// `add_contents` is laid out from right to left, so that a field added last takes the remaining width
-fn row<R>(ui: &mut Ui, label: &str, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.horizontal(|ui| {
-        let height = ui.spacing().interact_size.y;
-        ui.allocate_ui_with_layout(
-            vec2(LABEL_WIDTH, height),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.set_min_width(LABEL_WIDTH);
-                ui.label(label);
-            },
-        );
-        ui.with_layout(Layout::right_to_left(Align::Center), add_contents)
-            .inner
-    })
-    .inner
+/// A label column as wide as the widest label of a screen
+#[derive(Clone, Copy)]
+struct Labels {
+    width: f32,
+}
+
+impl Labels {
+    fn new(ui: &Ui, labels: &[&str]) -> Labels {
+        let width = labels
+            .iter()
+            .map(|label| {
+                WidgetText::from(*label)
+                    .into_galley(
+                        ui,
+                        Some(TextWrapMode::Extend),
+                        f32::INFINITY,
+                        TextStyle::Body,
+                    )
+                    .size()
+                    .x
+            })
+            .fold(0.0, f32::max);
+        Labels { width }
+    }
+
+    /// `add_contents` is laid out from right to left, so that a field added last takes the remaining width
+    fn row<R>(self, ui: &mut Ui, label: &str, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+        ui.horizontal(|ui| {
+            let height = ui.spacing().interact_size.y;
+            ui.allocate_ui_with_layout(
+                vec2(self.width, height),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.set_min_width(self.width);
+                    ui.label(label);
+                },
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), add_contents)
+                .inner
+        })
+        .inner
+    }
+
+    /// Lines `add_contents` up with the fields of the rows
+    fn indented<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+        ui.horizontal(|ui| {
+            ui.add_space(self.width + ui.spacing().item_spacing.x);
+            ui.with_layout(Layout::top_down_justified(Align::LEFT), add_contents)
+                .inner
+        })
+        .inner
+    }
 }
 
 fn actions(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {

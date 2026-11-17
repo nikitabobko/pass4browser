@@ -1,4 +1,4 @@
-use super::{Action, copy_button, field, icon_button, row, submit_pressed};
+use super::{Action, Labels, copy_button, field, icon_button, submit_pressed};
 use crate::config::{self, Config};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{Align, Id, Key, Layout, Modifiers, ScrollArea, TextEdit, Ui};
@@ -138,7 +138,8 @@ impl Entries {
         }
 
         ui.separator();
-        row(ui, "Config path:", |ui| {
+        let labels = Labels::new(ui, &["Config path:", "gpg path:", "pass store:"]);
+        labels.row(ui, "Config path:", |ui| {
             if copy_button(ui, "config-path", copied, "Copy config path") {
                 action = Some(Action::Copy("config-path", paths.config.clone()));
             }
@@ -147,6 +148,7 @@ impl Entries {
         });
         let gpg = self.path_row(
             ui,
+            labels,
             PathSetting::Gpg,
             "gpg path:",
             &paths.gpg,
@@ -154,6 +156,7 @@ impl Entries {
         );
         let store = self.path_row(
             ui,
+            labels,
             PathSetting::Store,
             "pass store:",
             &paths.store,
@@ -165,12 +168,13 @@ impl Entries {
     fn path_row(
         &mut self,
         ui: &mut Ui,
+        labels: Labels,
         setting: PathSetting,
         label: &str,
         detected: &str,
         hover: &str,
     ) -> Option<Action> {
-        row(ui, label, |ui| {
+        labels.row(ui, label, |ui| {
             let Some(edit) = self.editing.as_mut().filter(|edit| edit.setting == setting) else {
                 if icon_button(ui, ICON_EDIT, hover).clicked() {
                     self.editing = Some(PathEdit {

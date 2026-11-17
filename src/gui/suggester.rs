@@ -1,4 +1,4 @@
-use super::{Action, actions, cancel_button, cancel_pressed, field, row, submit_pressed};
+use super::{Action, Labels, actions, cancel_button, cancel_pressed, field, submit_pressed};
 use crate::login_suggester::{LineFormat, LoginSuggester};
 use eframe::egui::{ComboBox, Ui};
 
@@ -93,21 +93,22 @@ impl SuggesterForm {
                 .then(|| Action::SaveSuggester(self.suggester()))
         };
 
-        row(ui, "login is:", |ui| {
+        let labels = Labels::new(ui, &["login is:", "keys:", "format:", "fallback login:"]);
+        labels.row(ui, "login is:", |ui| {
             combo_box(ui, "suggester-kind", &mut self.kind, &KINDS)
         });
         if self.kind == Kind::FieldByKey {
-            row(ui, "keys:", |ui| {
+            labels.row(ui, "keys:", |ui| {
                 ui.add(field(&mut self.keys).hint_text("login, user, email (separated by comma)"));
             });
         }
         if self.kind == Kind::SecondLine {
-            row(ui, "format:", |ui| {
+            labels.row(ui, "format:", |ui| {
                 combo_box(ui, "suggester-format", &mut self.format, &FORMATS)
             });
         }
         if self.kind != Kind::FileName {
-            row(ui, "fallback login:", |ui| {
+            labels.row(ui, "fallback login:", |ui| {
                 ui.add(field(&mut self.fallback_login));
             });
         }
