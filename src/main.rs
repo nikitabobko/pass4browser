@@ -18,12 +18,14 @@ const HELP: &str = "\
 Native-messaging host of the pass4browser browser extension
 
 Usage:
-  pass4browser install    Write native-messaging manifests for Chrome, Chromium and Firefox
+  pass4browser install (all|firefox|chrome|chromium)
+      Write the native-messaging manifest for the given browser, or for all of them
 ";
 
 fn main() {
-    match std::env::args().nth(1).as_deref() {
-        Some("install") => exit_on_error(install::install()),
+    let args: Vec<String> = std::env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some("install") => exit_on_error(install::install(args.get(2).map(String::as_str))),
         #[cfg(target_os = "linux")]
         Some(clipboard::KEEPER_ARG) => exit_on_error(clipboard::keep()),
         _ if io::stdout().is_terminal() => print!("{HELP}"),
