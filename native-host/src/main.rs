@@ -105,8 +105,12 @@ fn handle(request: Request) -> Result<Value> {
             let otp = lines
                 .iter()
                 .find(|line| line.starts_with("otpauth://"))
-                .and_then(|line| otp::totp(line, now))
-                .map(|(code, expires_at)| json!({ "code": code, "expires_at": expires_at }));
+                .map(|line| match otp::totp(line, now) {
+                    Ok((code, expires_at)) => {
+                        json!({ "ok": true, "code": code, "expires_at": expires_at })
+                    }
+                    Err(error_msg) => json!({ "ok": false, "error_msg": error_msg }),
+                });
 
             json!({
                 "ok": true,

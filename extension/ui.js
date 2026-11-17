@@ -122,9 +122,11 @@ async function showEntry(path) {
 
 function showOtp(otp) {
   clearTimeout(otpTimer)
-  $('otp-row').hidden = $('autofill-copy-otp').hidden = !otp
-  if (!otp) return
-  $('otp').value = otp.code
+  $('otp-row').hidden = !otp
+  $('otp').value = otp?.ok ? otp.code : ''
+  $('otp').hidden = $('copy-otp').hidden = $('autofill-copy-otp').hidden = !otp?.ok
+  $('otp-error').textContent = otp?.error_msg ?? ''
+  if (!otp?.ok) return
   // The extra second keeps a clock rounding error from re-requesting the code that is about to expire
   const delay = otp.expires_at * 1000 - Date.now() + 1000
   otpTimer = setTimeout(async () => showOtp((await host({ _cmd: 'get', entry })).otp), delay)
@@ -165,7 +167,7 @@ async function autofill() {
       tabId: tab.id,
       login: $('login').value,
       password: $('password').value,
-      otp: $('otp-row').hidden ? '' : $('otp').value,
+      otp: $('otp').value,
     },
   })
   window.close()
