@@ -8,8 +8,8 @@ use crate::protocol::{self, FieldKind, Incoming, Outgoing, Page};
 use crate::{Result, clipboard, pointer, store};
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    self, Align, Button, CentralPanel, Color32, Key, Layout, Modifiers, Response, Stroke, TextEdit,
-    TextFormat, TextStyle, Ui, Vec2, ViewportCommand, pos2, vec2,
+    self, Align, Button, CentralPanel, Color32, CornerRadius, Key, Layout, Modifiers, Response,
+    Stroke, Style, TextEdit, TextFormat, TextStyle, Ui, Vec2, ViewportCommand, pos2, vec2,
 };
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
@@ -49,6 +49,7 @@ pub fn run(page: Page, config: Config) -> Result<()> {
         options,
         Box::new(|cc| {
             egui_material_icons::initialize(&cc.egui_ctx);
+            cc.egui_ctx.all_styles_mut(square_corners);
             let (events_tx, events) = mpsc::channel();
             spawn_stdin_reader(cc.egui_ctx.clone(), events_tx.clone());
             send(&Outgoing::Ready {
@@ -58,6 +59,22 @@ pub fn run(page: Page, config: Config) -> Result<()> {
         }),
     )?;
     Ok(())
+}
+
+fn square_corners(style: &mut Style) {
+    let visuals = &mut style.visuals;
+    visuals.window_corner_radius = CornerRadius::ZERO;
+    visuals.menu_corner_radius = CornerRadius::ZERO;
+    let widgets = &mut visuals.widgets;
+    for state in [
+        &mut widgets.noninteractive,
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        state.corner_radius = CornerRadius::ZERO;
+    }
 }
 
 fn send(message: &Outgoing) -> io::Result<()> {
