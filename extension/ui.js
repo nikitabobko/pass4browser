@@ -128,7 +128,6 @@ function showOtp(otp) {
   $('otp').hidden = $('copy-otp').hidden = !otp?.ok
   $('otp-error').textContent = otp?.error_msg ?? ''
   $('otp-missing').hidden = !!otp
-  renderAutofill()
   if (!otp?.ok) return
   // The extra second keeps a clock rounding error from re-requesting the code that is about to expire
   const delay = otp.expires_at * 1000 - Date.now() + 1000
@@ -178,7 +177,7 @@ function copiesOtp() {
 }
 
 function renderAutofill() {
-  $('autofill').classList.toggle('copy-otp', copiesOtp())
+  $('autofill').classList.toggle('copy-otp', $('copy-otp-on-autofill').checked)
 }
 
 $('copy-otp-on-autofill').onchange = async event => {
