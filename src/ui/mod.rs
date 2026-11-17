@@ -377,7 +377,9 @@ impl eframe::App for App {
             self.placed = true;
             self.place_window(&ctx);
         }
-        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if ctx
+            .input_mut(|i| i.key_pressed(Key::Escape) || i.consume_key(Modifiers::COMMAND, Key::W))
+        {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         let copied = self.copied(&ctx);
