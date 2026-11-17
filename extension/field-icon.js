@@ -59,14 +59,42 @@ if (!globalThis.pass4browserFieldIcon) {
     return button
   }
 
+  const isTransparent = color => color === 'transparent' || /^rgba\(.*,\s*0\)$|\/\s*0\)$/.test(color)
+
+  const hasVisibleShadow = boxShadow => boxShadow !== 'none' && boxShadow.match(/(?:[^,(]|\([^)]*\))+/g).some(layer => {
+    const lengths = layer.match(/-?[\d.]+px/g) ?? []
+    const color = layer.replace(/-?[\d.]+px|inset/g, '').trim()
+    return !isTransparent(color) && lengths.some(length => parseFloat(length) !== 0)
+  })
+
+  const hasFrame = element => {
+    const style = getComputedStyle(element)
+    return ['Top', 'Right', 'Bottom', 'Left'].some(side =>
+      parseFloat(style[`border${side}Width`]) > 0
+      && !['none', 'hidden'].includes(style[`border${side}Style`])
+      && !isTransparent(style[`border${side}Color`]))
+      || hasVisibleShadow(style.boxShadow)
+      || !isTransparent(style.backgroundColor)
+  }
+
+  const frameOf = input => {
+    if (hasFrame(input)) return input
+    const height = input.getBoundingClientRect().height
+    for (let element = input.parentElement, depth = 0; element && depth < 4; element = element.parentElement, depth++) {
+      if (element.getBoundingClientRect().height >= height * 2) break
+      if (hasFrame(element)) return element
+    }
+    return input
+  }
+
   const reposition = () => {
     for (const [input, button] of icons) {
-      const rect = input.getBoundingClientRect()
-      const size = Math.min(ICON_SIZE, rect.height - 4)
+      const rect = frameOf(input).getBoundingClientRect()
+      const size = Math.min(ICON_SIZE, rect.height)
       Object.assign(button.style, {
         width: `${size}px`,
         height: `${size}px`,
-        left: `${rect.right - size - 4}px`,
+        left: `${rect.right + 4}px`,
         top: `${rect.top + (rect.height - size) / 2}px`,
       })
     }
