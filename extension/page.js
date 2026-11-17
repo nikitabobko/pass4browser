@@ -28,7 +28,7 @@ if (!globalThis.pass4browser) {
     const textInputs = inputs.filter(input => ['text', 'email', 'tel'].includes(input.type) && input !== otp)
     const login = password
       ? textInputs.findLast(input => input.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING)
-      : textInputs.find(input => /user|login|email/i.test(hint(input)))
+      : textInputs.find(input => /user|login|email|account/i.test(hint(input)))
     return { login, password, otp }
   }
 
