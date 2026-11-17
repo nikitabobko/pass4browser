@@ -6,9 +6,10 @@ use crate::config::Config;
 use crate::login_suggester::LoginSuggester;
 use crate::protocol::{self, FieldKind, Incoming, Outgoing, Page};
 use crate::{Result, clipboard, pointer, store};
+use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    self, Align, Button, CentralPanel, Key, Layout, Modifiers, Response, TextEdit, Ui, Vec2,
-    ViewportCommand, pos2, vec2,
+    self, Align, Button, CentralPanel, Color32, Key, Layout, Modifiers, Response, Stroke, TextEdit,
+    TextFormat, TextStyle, Ui, Vec2, ViewportCommand, pos2, vec2,
 };
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
@@ -384,9 +385,11 @@ impl eframe::App for App {
             self.placed = true;
             self.place_window(&ctx);
         }
-        if ctx
-            .input_mut(|i| i.key_pressed(Key::Escape) || i.consume_key(Modifiers::COMMAND, Key::W))
-        {
+        let escape_closes = matches!(self.view, View::Entries) && !ctx.any_popup_open();
+        if ctx.input_mut(|i| {
+            (escape_closes && i.key_pressed(Key::Escape))
+                || i.consume_key(Modifiers::COMMAND, Key::W)
+        }) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         let copied = self.copied(&ctx);
@@ -484,11 +487,29 @@ fn reveal_button(ui: &mut Ui, revealed: bool, hover: &str) -> bool {
 }
 
 fn cancel_button(ui: &mut Ui) -> Response {
-    ui.add(Button::new("Cancel")).on_hover_text("c")
+    let font_id = TextStyle::Button.resolve(ui.style());
+    let mut label = LayoutJob::default();
+    let mnemonic = TextFormat {
+        font_id: font_id.clone(),
+        color: Color32::PLACEHOLDER,
+        underline: Stroke::new(1.0, Color32::PLACEHOLDER),
+        ..Default::default()
+    };
+    label.append("C", 0.0, mnemonic);
+    label.append(
+        "ancel",
+        0.0,
+        TextFormat::simple(font_id, Color32::PLACEHOLDER),
+    );
+    ui.button(label).on_hover_text("c or Esc")
 }
 
 fn cancel_pressed(ui: &mut Ui) -> bool {
-    !ui.ctx().text_edit_focused() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::C))
+    let ctx = ui.ctx().clone();
+    ui.input_mut(|i| {
+        (!ctx.any_popup_open() && i.consume_key(Modifiers::NONE, Key::Escape))
+            || (!ctx.text_edit_focused() && i.consume_key(Modifiers::NONE, Key::C))
+    })
 }
 
 fn submit_pressed(ui: &mut Ui) -> bool {
