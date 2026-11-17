@@ -692,12 +692,12 @@ fn key_hint_label(ui: &Ui, text: &str, key: &str, color: Color32, key_color: Col
     label
 }
 
-/// The button of Enter. It is as wide as `widest_text` would make it, so that it doesn't jump
+/// The button of `key`. It is as wide as `widest_text` would make it, so that it doesn't jump
 /// when `text` changes
-fn primary_button(ui: &mut Ui, text: &str, widest_text: &str) -> Response {
+fn primary_button(ui: &mut Ui, text: &str, widest_text: &str, key: &str) -> Response {
     let selection = ui.visuals().selection;
     let color = selection.stroke.color;
-    let label = |text| key_hint_label(ui, text, "Enter", color, color.gamma_multiply(0.6));
+    let label = |text| key_hint_label(ui, text, key, color, color.gamma_multiply(0.6));
     let widest = WidgetText::from(label(widest_text))
         .into_galley(
             ui,

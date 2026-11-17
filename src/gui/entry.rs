@@ -196,7 +196,7 @@ impl Entry {
             } else {
                 AUTOFILL
             };
-            if primary_button(ui, label, AUTOFILL_AND_COPY_OTP).clicked() {
+            if primary_button(ui, label, AUTOFILL_AND_COPY_OTP, "Enter").clicked() {
                 action = Some(Action::Autofill);
             }
             if cancel_button(ui).clicked() {

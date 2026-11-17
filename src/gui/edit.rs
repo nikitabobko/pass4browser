@@ -2,7 +2,7 @@ use super::entries::{PathEdit, PathSetting, Paths, footer_panel, path_row};
 use super::entry::Entry;
 use super::{
     ACTIONS_GAP, Action, COMMAND_KEY, Labels, actions, cancel_button, cancel_pressed,
-    command_pressed, field, primary_button, submit_pressed,
+    command_pressed, field, primary_button,
 };
 use crate::password;
 use eframe::egui::{Align, Button, Id, Key, Layout, ScrollArea, TextEdit, TextStyle, Ui, vec2};
@@ -56,14 +56,13 @@ impl EditForm {
 
     pub fn show(&mut self, ui: &mut Ui, paths: &Paths) -> Option<Action> {
         let content_id = Id::unique("edit-content");
-        let typing_content = ui.memory(|m| m.has_focus(content_id));
         let mut action = None;
         if !self.saving {
             if cancel_pressed(ui) {
                 action = Some(Action::CancelEdit);
             } else if command_pressed(ui, Key::R) {
                 action = self.regenerate_first_line();
-            } else if !typing_content && submit_pressed(ui) {
+            } else if command_pressed(ui, Key::Enter) {
                 action = Some(Action::SaveEdit);
             }
         }
@@ -123,7 +122,7 @@ impl EditForm {
         actions(ui, |ui| {
             ui.add_enabled_ui(!self.saving, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if primary_button(ui, SAVE, SAVE).clicked() {
+                    if primary_button(ui, SAVE, SAVE, &format!("{COMMAND_KEY}+Enter")).clicked() {
                         action = Some(Action::SaveEdit);
                     }
                     if cancel_button(ui).clicked() {
