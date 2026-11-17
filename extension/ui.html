@@ -68,10 +68,11 @@
       <button type="button" id="copy-password" class="icon" title="Copy password"><svg><use href="#icon-copy"/></svg></button>
       <button type="button" id="reveal-password" class="icon" title="Reveal password"><svg><use href="#icon-eye"/></svg></button>
     </div>
-    <div class="row" id="otp-row" hidden>
+    <div class="row">
       <label id="otp-label">otp:</label>
       <input id="otp" aria-labelledby="otp-label" readonly>
       <p id="otp-error"></p>
+      <p id="otp-missing">not presented</p>
       <button type="button" id="copy-otp" class="icon" title="Copy OTP code"><svg><use href="#icon-copy"/></svg></button>
     </div>
     <div class="row" id="raw-row">
@@ -79,10 +80,10 @@
       <textarea id="raw" aria-labelledby="raw-label" rows="1" spellcheck="false" readonly></textarea>
       <button type="button" id="reveal-raw" class="icon" title="Reveal the decrypted file"><svg><use href="#icon-eye"/></svg></button>
     </div>
+    <label id="copy-otp-option"><input type="checkbox" id="copy-otp-on-autofill">Copy OTP automatically (if presented)</label>
     <div class="actions">
       <button type="button" id="cancel" aria-keyshortcuts="c"><u>C</u>ancel</button>
-      <button id="autofill">Autofill</button>
-      <button type="button" id="autofill-copy-otp" hidden>Autofill &amp; copy OTP</button>
+      <button id="autofill" class="primary" aria-keyshortcuts="Enter"><span>Autofill</span><span>Autofill &amp; copy OTP</span></button>
     </div>
   </form>
 

@@ -72,6 +72,8 @@ $('copy-config-path').onclick = event => copy(event.currentTarget, $('config-pat
 async function loadConfig() {
   ;({ config, detected } = await host({ _cmd: 'get_config' }))
   renderDetected()
+  $('copy-otp-on-autofill').checked = config.automatically_copy_otp_on_autofill ?? true
+  renderAutofill()
 }
 
 function renderDetected() {
@@ -122,10 +124,11 @@ async function showEntry(path) {
 
 function showOtp(otp) {
   clearTimeout(otpTimer)
-  $('otp-row').hidden = !otp
   $('otp').value = otp?.ok ? otp.code : ''
-  $('otp').hidden = $('copy-otp').hidden = $('autofill-copy-otp').hidden = !otp?.ok
+  $('otp').hidden = $('copy-otp').hidden = !otp?.ok
   $('otp-error').textContent = otp?.error_msg ?? ''
+  $('otp-missing').hidden = !!otp
+  renderAutofill()
   if (!otp?.ok) return
   // The extra second keeps a clock rounding error from re-requesting the code that is about to expire
   const delay = otp.expires_at * 1000 - Date.now() + 1000
@@ -163,14 +166,29 @@ $('cancel').onclick = () => {
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'c' || event.ctrlKey || event.metaKey || event.altKey) return
-  if (event.target.matches('input:not([readonly]), textarea:not([readonly]), select')) return
+  if (event.target.matches('input:not([readonly], [type=checkbox]), textarea:not([readonly]), select')) return
   const cancel = [$('cancel'), $('suggester-cancel')].find(button => button.checkVisibility())
   if (!cancel) return
   event.preventDefault()
   cancel.click()
 })
 
+function copiesOtp() {
+  return $('copy-otp-on-autofill').checked && $('otp').value !== ''
+}
+
+function renderAutofill() {
+  $('autofill').classList.toggle('copy-otp', copiesOtp())
+}
+
+$('copy-otp-on-autofill').onchange = async event => {
+  renderAutofill()
+  await host({ _cmd: 'set_config', config: { ...config, automatically_copy_otp_on_autofill: event.target.checked } })
+  await loadConfig()
+}
+
 async function autofill() {
+  if (copiesOtp()) await navigator.clipboard.writeText($('otp').value)
   await send({
     fill: {
       tabId: tab.id,
@@ -184,11 +202,6 @@ async function autofill() {
 
 $('dialog').onsubmit = async event => {
   event.preventDefault()
-  await autofill()
-}
-
-$('autofill-copy-otp').onclick = async () => {
-  await navigator.clipboard.writeText($('otp').value)
   await autofill()
 }
 

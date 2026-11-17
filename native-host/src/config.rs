@@ -16,17 +16,24 @@ const HEADER: &str = "\
 pub struct Config {
     version: u32,
     pub default_login_suggester: LoginSuggester,
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    automatically_copy_otp_on_autofill: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     gpg_path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     store_dir: Option<PathBuf>,
 }
 
+fn is_true(value: &bool) -> bool { *value }
+
+fn default_true() -> bool { true }
+
 impl Default for Config {
     fn default() -> Self {
         Config {
             version: VERSION,
             default_login_suggester: LoginSuggester::default(),
+            automatically_copy_otp_on_autofill: true,
             gpg_path: None,
             store_dir: None,
         }
