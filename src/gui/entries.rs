@@ -19,12 +19,14 @@ const SELECTION_HINT: &str = if cfg!(target_os = "macos") {
 pub enum PathSetting {
     Gpg,
     Store,
+    Git,
 }
 
 pub struct Paths {
     config: String,
     gpg: String,
     store: String,
+    pub git: String,
 }
 
 impl Paths {
@@ -38,11 +40,12 @@ impl Paths {
                 .map_or_else(|e| e.to_string(), |path| path.display().to_string()),
             gpg: display(config.detect_gpg()),
             store: display(config.detect_store()),
+            git: display(config.detect_git()),
         }
     }
 }
 
-struct PathEdit {
+pub struct PathEdit {
     setting: PathSetting,
     value: String,
     focus: bool,
@@ -106,15 +109,9 @@ impl Entries {
             }
         }
 
-        let footer_frame = Frame::new().inner_margin(Margin {
-            top: FOOTER_GAP,
-            ..Margin::ZERO
+        let footer_action = footer_panel(ui, "entries-footer", |ui| {
+            footer(ui, &mut self.editing, paths, copied)
         });
-        let footer_action = Panel::bottom("entries-footer")
-            .resizable(false)
-            .frame(footer_frame)
-            .show(ui, |ui| footer(ui, &mut self.editing, paths, copied))
-            .inner;
 
         let search = ui.add(
             TextEdit::singleline(&mut self.search)
@@ -158,6 +155,18 @@ impl Entries {
     }
 }
 
+pub fn footer_panel<R>(ui: &mut Ui, id: &str, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+    let frame = Frame::new().inner_margin(Margin {
+        top: FOOTER_GAP,
+        ..Margin::ZERO
+    });
+    Panel::bottom(id)
+        .resizable(false)
+        .frame(frame)
+        .show(ui, add_contents)
+        .inner
+}
+
 fn footer(
     ui: &mut Ui,
     editing: &mut Option<PathEdit>,
@@ -195,7 +204,7 @@ fn footer(
     action.or(gpg).or(store)
 }
 
-fn path_row(
+pub fn path_row(
     ui: &mut Ui,
     editing: &mut Option<PathEdit>,
     labels: Labels,

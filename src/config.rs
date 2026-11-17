@@ -1,7 +1,7 @@
 use crate::Result;
 use crate::login_suggester::LoginSuggester;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
 const VERSION: u32 = 1;
@@ -22,6 +22,8 @@ pub struct Config {
     pub gpg_path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub store_dir: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git_path: Option<PathBuf>,
 }
 
 fn is_true(value: &bool) -> bool { *value }
@@ -36,6 +38,7 @@ impl Default for Config {
             automatically_copy_otp_on_autofill: true,
             gpg_path: None,
             store_dir: None,
+            git_path: None,
         }
     }
 }
@@ -92,15 +95,11 @@ impl Config {
     }
 
     pub fn detect_gpg(&self) -> Option<PathBuf> {
-        let path = env::var_os("PATH").unwrap_or_default();
-        let in_path = env::split_paths(&path).map(|dir| dir.join("gpg"));
-        let homebrew = cfg!(target_os = "macos").then(|| PathBuf::from("/opt/homebrew/bin/gpg"));
-        self.gpg_path
-            .clone()
-            .into_iter()
-            .chain(in_path)
-            .chain(homebrew)
-            .find(|path| path.is_file())
+        detect_binary(&self.gpg_path, "gpg")
+    }
+
+    pub fn detect_git(&self) -> Option<PathBuf> {
+        detect_binary(&self.git_path, "git")
     }
 
     pub fn detect_store(&self) -> Option<PathBuf> {
@@ -111,6 +110,18 @@ impl Config {
             .flatten()
             .find(|path| path.is_dir())
     }
+}
+
+fn detect_binary(configured: &Option<PathBuf>, name: &str) -> Option<PathBuf> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    let in_path = env::split_paths(&path).map(|dir| dir.join(name));
+    let homebrew = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin").join(name));
+    configured
+        .clone()
+        .into_iter()
+        .chain(in_path)
+        .chain(homebrew)
+        .find(|path| path.is_file())
 }
 
 pub fn home_dir() -> Result<PathBuf> {

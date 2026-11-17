@@ -1,8 +1,9 @@
 use crate::Result;
 use std::cmp::Reverse;
 use std::collections::HashSet;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::{fs, io};
 
 pub fn list(store: &Path, hostname: &str) -> Result<(Vec<String>, String)> {
@@ -65,7 +66,7 @@ fn relevance(entry: &str, hostname: &str) -> usize {
         .map_or(0, |skipped| labels.len() - skipped)
 }
 
-pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
+fn entry_file(store: &Path, entry: &str) -> Result<PathBuf> {
     if entry.is_empty()
         || !Path::new(entry)
             .components()
@@ -73,7 +74,11 @@ pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
     {
         return Err(format!("invalid entry: {entry}").into());
     }
-    let file = store.join(format!("{entry}.gpg"));
+    Ok(store.join(format!("{entry}.gpg")))
+}
+
+pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
+    let file = entry_file(store, entry)?;
     if !file.is_file() {
         return Err(format!("no such entry: {entry}").into());
     }
@@ -85,6 +90,101 @@ pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
         return Err(String::from_utf8_lossy(&output.stderr).trim().into());
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Encrypts `plaintext` into `entry`, and removes `old_entry` if it's a different one
+pub fn save(gpg: &Path, store: &Path, old_entry: &str, entry: &str, plaintext: &str) -> Result<()> {
+    let old_file = entry_file(store, old_entry)?;
+    let file = entry_file(store, entry)?;
+    if entry != old_entry && file.exists() {
+        return Err(format!("{entry} already exists").into());
+    }
+    let recipients = recipients(store, entry)?;
+    fs::create_dir_all(file.parent().unwrap())?;
+    let encrypted = file.with_extension("gpg.tmp");
+    let mut command = Command::new(gpg);
+    command
+        .args(["--encrypt", "--quiet", "--batch", "--yes"])
+        .args(["--compress-algo=none", "--no-encrypt-to", "--output"])
+        .arg(&encrypted);
+    for recipient in recipients {
+        command.args(["--recipient", &recipient]);
+    }
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    child.stdin.take().unwrap().write_all(plaintext.as_bytes())?;
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        let _ = fs::remove_file(&encrypted);
+        return Err(String::from_utf8_lossy(&output.stderr).trim().into());
+    }
+    fs::rename(encrypted, &file)?;
+    if entry != old_entry {
+        fs::remove_file(&old_file)?;
+        let mut dir = old_file.parent();
+        while let Some(empty) = dir.filter(|dir| *dir != store && fs::remove_dir(dir).is_ok()) {
+            dir = empty.parent();
+        }
+    }
+    Ok(())
+}
+
+/// The recipients of the nearest `.gpg-id` above `entry`, like `pass` encrypts for
+fn recipients(store: &Path, entry: &str) -> Result<Vec<String>> {
+    let mut dir = Path::new(entry);
+    while let Some(parent) = dir.parent() {
+        let ids_file = store.join(parent).join(".gpg-id");
+        if ids_file.is_file() {
+            let ids: Vec<String> = fs::read_to_string(&ids_file)?
+                .lines()
+                .map(|line| line.split('#').next().unwrap_or_default().trim().to_string())
+                .filter(|id| !id.is_empty())
+                .collect();
+            if ids.is_empty() {
+                return Err(format!("{} lists no keys", ids_file.display()).into());
+            }
+            return Ok(ids);
+        }
+        dir = parent;
+    }
+    Err(format!("no .gpg-id in {}", store.display()).into())
+}
+
+/// Commits `files` of the store. `false` if the store isn't a git repository.
+pub fn commit(git: Option<&Path>, store: &Path, files: &[&str], message: &str) -> Result<bool> {
+    let Some(git) = git else {
+        return if store.join(".git").exists() {
+            Err("the password store is a git repository, but git is not found".into())
+        } else {
+            Ok(false)
+        };
+    };
+    let in_repository = Command::new(git)
+        .arg("-C")
+        .arg(store)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .output()?;
+    if !in_repository.status.success() {
+        return Ok(false);
+    }
+    for args in [
+        &["add", "--all", "--"][..],
+        &["commit", "--quiet", "--message", message, "--"][..],
+    ] {
+        let output = Command::new(git)
+            .arg("-C")
+            .arg(store)
+            .args(args)
+            .args(files)
+            .output()?;
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).trim().into());
+        }
+    }
+    Ok(true)
 }
 
 #[cfg(test)]

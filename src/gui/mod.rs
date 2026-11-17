@@ -1,3 +1,4 @@
+mod edit;
 mod entries;
 mod entry;
 mod suggester;
@@ -6,6 +7,7 @@ use crate::config::Config;
 use crate::login_suggester::LoginSuggester;
 use crate::protocol::{self, FieldKind, Incoming, Outgoing, Page};
 use crate::{Result, clipboard, pointer, store};
+use edit::EditForm;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
     self, Align, Button, CentralPanel, Color32, CornerRadius, Key, Layout, Modifiers, Response,
@@ -30,6 +32,11 @@ const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
 const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
 const ACTIONS_GAP: f32 = 4.0;
+const COMMAND_KEY: &str = if cfg!(target_os = "macos") {
+    "Cmd"
+} else {
+    "Ctrl"
+};
 
 pub fn run(page: Page, config: Config) -> Result<()> {
     let options = eframe::NativeOptions {
@@ -89,6 +96,11 @@ enum Event {
         decryption: u64,
         result: std::result::Result<String, String>,
     },
+    Saved {
+        path: String,
+        content: String,
+        result: std::result::Result<bool, String>,
+    },
 }
 
 fn spawn_stdin_reader(ctx: egui::Context, events: Sender<Event>) {
@@ -123,6 +135,10 @@ pub enum Action {
     SetCopyOtp(bool),
     SetPath(PathSetting, String),
     Copy(&'static str, String),
+    Edit,
+    CancelEdit,
+    SaveEdit,
+    Error(String),
 }
 
 enum View {
@@ -130,6 +146,7 @@ enum View {
     Decrypting(String),
     Entry(Entry),
     Suggester(Entry, SuggesterForm),
+    Edit(Entry, EditForm),
 }
 
 struct App {
@@ -286,15 +303,79 @@ impl App {
                 match setting {
                     PathSetting::Gpg => self.config.gpg_path = value,
                     PathSetting::Store => self.config.store_dir = value,
+                    PathSetting::Git => self.config.git_path = value,
                 }
                 self.save_config();
-                self.load_entries();
+                if setting == PathSetting::Store {
+                    self.load_entries();
+                }
             }
             Action::Copy(key, text) => match clipboard::copy(&text) {
                 Ok(()) => self.copied = Some((key, Instant::now())),
                 Err(e) => self.error = e.to_string(),
             },
+            Action::Edit => {
+                if let View::Entry(entry) = std::mem::replace(&mut self.view, View::Entries) {
+                    let form = EditForm::new(&entry);
+                    self.view = View::Edit(entry, form);
+                }
+            }
+            Action::CancelEdit => {
+                if let View::Edit(entry, _) = std::mem::replace(&mut self.view, View::Entries) {
+                    self.view = View::Entry(entry);
+                }
+            }
+            Action::SaveEdit => self.save_edit(ctx),
+            Action::Error(error) => self.error = error,
         }
+    }
+
+    fn save_edit(&mut self, ctx: &egui::Context) {
+        let View::Edit(_, form) = &mut self.view else {
+            return;
+        };
+        let Some(gpg) = self.config.detect_gpg() else {
+            self.error = "gpg not found".into();
+            return;
+        };
+        let Some(store) = self.config.detect_store() else {
+            self.error = "password store not found".into();
+            return;
+        };
+        let git = self.config.detect_git();
+        let old_path = form.original_path.clone();
+        let path = form.path.trim().to_string();
+        let mut content = form.content.clone();
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        form.saving = true;
+        let events = self.events_tx.clone();
+        let ctx = ctx.clone();
+        thread::spawn(move || {
+            let saved = || {
+                store::save(&gpg, &store, &old_path, &path, &content)?;
+                let (files, message) = if path == old_path {
+                    let message = format!("Edit password for {path} using pass4browser.");
+                    (vec![format!("{path}.gpg")], message)
+                } else {
+                    let message = format!("Rename {old_path} to {path} using pass4browser.");
+                    (
+                        vec![format!("{path}.gpg"), format!("{old_path}.gpg")],
+                        message,
+                    )
+                };
+                let files: Vec<&str> = files.iter().map(String::as_str).collect();
+                store::commit(git.as_deref(), &store, &files, &message)
+            };
+            let result = saved().map_err(|e| e.to_string());
+            let _ = events.send(Event::Saved {
+                path,
+                content,
+                result,
+            });
+            ctx.request_repaint();
+        });
     }
 
     fn handle(&mut self, event: Event, ctx: &egui::Context) {
@@ -359,6 +440,31 @@ impl App {
                     }
                 }
             }
+            Event::Saved {
+                path,
+                content,
+                result,
+            } => {
+                let View::Edit(_, form) = &mut self.view else {
+                    return;
+                };
+                match result {
+                    Ok(committed) => {
+                        let entry = Entry::new(path, content, &self.config.default_login_suggester);
+                        self.view = View::Entry(entry);
+                        self.load_entries();
+                        self.notice = if committed {
+                            "Saved and committed".into()
+                        } else {
+                            "Saved. The password store is not a git repository, so nothing was committed".into()
+                        };
+                    }
+                    Err(e) => {
+                        form.saving = false;
+                        self.error = e;
+                    }
+                }
+            }
         }
     }
 
@@ -413,7 +519,17 @@ impl eframe::App for App {
         let copied = self.copied(&ctx);
         let action = CentralPanel::default()
             .show(ui, |ui| {
-                ui.weak(format!("Autofill into {}", self.page.origin));
+                let editable = matches!(self.view, View::Entry(_));
+                let edit = ui
+                    .horizontal(|ui| {
+                        ui.set_min_height(ui.spacing().interact_size.y);
+                        ui.weak(format!("Autofill into {}", self.page.origin));
+                        editable
+                            && ui
+                                .with_layout(Layout::right_to_left(Align::Center), edit_button)
+                                .inner
+                    })
+                    .inner;
                 if !self.error.is_empty() {
                     ui.colored_label(ui.visuals().error_fg_color, &self.error);
                 }
@@ -428,13 +544,20 @@ impl eframe::App for App {
                         entry.show(ui, self.config.automatically_copy_otp_on_autofill, copied)
                     }
                     View::Suggester(_, form) => form.show(ui),
+                    View::Edit(_, form) => form.show(ui, &self.paths),
                 }
+                .or(edit.then_some(Action::Edit))
             })
             .inner;
         if let Some(action) = action {
             self.apply(action, &ctx);
         }
     }
+}
+
+fn edit_button(ui: &mut Ui) -> bool {
+    let edit = Button::new("Edit").shortcut_text(format!("{COMMAND_KEY}+E"));
+    ui.add(edit).clicked()
 }
 
 fn decrypting(ui: &mut Ui, path: &str) -> Option<Action> {
@@ -592,6 +715,11 @@ fn cancel_pressed(ui: &mut Ui) -> bool {
     // Read before `input_mut`, which holds the context lock that this takes again
     let popup_open = ui.ctx().any_popup_open();
     !popup_open && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+}
+
+/// Cmd or Ctrl with `key` on macOS, Ctrl with `key` elsewhere
+fn command_pressed(ui: &mut Ui, key: Key) -> bool {
+    ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key) || i.consume_key(Modifiers::CTRL, key))
 }
 
 fn submit_pressed(ui: &mut Ui) -> bool {

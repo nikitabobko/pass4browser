@@ -1,11 +1,13 @@
 use super::{
-    ACTIONS_GAP, Action, Labels, actions, cancel_button, cancel_pressed, copy_button, field,
-    icon_button, primary_button, reveal_button, right_aligned, submit_pressed,
+    ACTIONS_GAP, Action, Labels, actions, cancel_button, cancel_pressed, command_pressed,
+    copy_button, field, icon_button, primary_button, reveal_button, right_aligned, submit_pressed,
 };
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
 use eframe::egui::text::LayoutJob;
-use eframe::egui::{Align, Frame, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui};
+use eframe::egui::{
+    Align, Frame, Key, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui,
+};
 use egui_material_icons::icons::{ICON_ARROW_DROP_DOWN, ICON_SETTINGS};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -77,6 +79,8 @@ impl Entry {
     ) -> Option<Action> {
         let mut action = if cancel_pressed(ui) {
             Some(Action::ShowEntries)
+        } else if command_pressed(ui, Key::E) {
+            Some(Action::Edit)
         } else {
             submit_pressed(ui).then_some(Action::Autofill)
         };
