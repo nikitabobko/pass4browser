@@ -505,10 +505,12 @@ fn cancel_button(ui: &mut Ui) -> Response {
 }
 
 fn cancel_pressed(ui: &mut Ui) -> bool {
-    let ctx = ui.ctx().clone();
+    // Read before `input_mut`, which holds the context lock that these take again
+    let popup_open = ui.ctx().any_popup_open();
+    let typing = ui.ctx().text_edit_focused();
     ui.input_mut(|i| {
-        (!ctx.any_popup_open() && i.consume_key(Modifiers::NONE, Key::Escape))
-            || (!ctx.text_edit_focused() && i.consume_key(Modifiers::NONE, Key::C))
+        (!popup_open && i.consume_key(Modifiers::NONE, Key::Escape))
+            || (!typing && i.consume_key(Modifiers::NONE, Key::C))
     })
 }
 
