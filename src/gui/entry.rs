@@ -103,7 +103,7 @@ impl Entry {
             }
             ui.add(field(&mut self.login).font(TextStyle::Monospace));
         });
-        if self.alternatives_open {
+        if !self.logins.is_empty() && (self.alternatives_open || self.login.is_empty()) {
             labels.indented(ui, |ui| {
                 for (login, suggester) in &self.logins {
                     if ui.button(alternative_text(ui, login, suggester)).clicked() {
