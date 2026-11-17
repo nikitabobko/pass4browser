@@ -65,7 +65,11 @@ fn relevance(entry: &str, hostname: &str) -> usize {
         .map_or(0, |skipped| labels.len() - skipped)
 }
 
-pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
+// GPG_ERR_NO_PIN_ENTRY, in the low 16 bits of the codes in gpg's status lines
+const NO_PINENTRY: u32 = 85;
+
+/// `None` when `pinentry` is false and gpg-agent has no cached passphrase for the entry's key
+pub fn decrypt(gpg: &Path, store: &Path, entry: &str, pinentry: bool) -> Result<Option<String>> {
     if entry.is_empty()
         || !Path::new(entry)
             .components()
@@ -77,19 +81,36 @@ pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
     if !file.is_file() {
         return Err(format!("no such entry: {entry}").into());
     }
-    let output = Command::new(gpg)
-        .args(["--decrypt", "--quiet", "--batch", "--yes"])
-        .arg(file)
-        .output()?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().into());
+    let mut command = Command::new(gpg);
+    command.args(["--decrypt", "--quiet", "--batch", "--yes", "--status-fd", "2"]);
+    if !pinentry {
+        command.args(["--pinentry-mode", "error"]);
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    let output = command.arg(file).output()?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let (status, messages): (Vec<&str>, Vec<&str>) =
+            stderr.lines().partition(|line| line.starts_with("[GNUPG:] "));
+        if !pinentry && status.iter().any(|line| is_no_pinentry(line)) {
+            return Ok(None);
+        }
+        return Err(messages.join("\n").trim().into());
+    }
+    Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned()))
+}
+
+fn is_no_pinentry(status_line: &str) -> bool {
+    let mut fields = status_line.split_whitespace().skip(1);
+    matches!(fields.next(), Some("ERROR" | "FAILURE"))
+        && fields
+            .last()
+            .and_then(|code| code.parse::<u32>().ok())
+            .is_some_and(|code| code & 0xFFFF == NO_PINENTRY)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{domain, relevance};
+    use super::{domain, is_no_pinentry, relevance};
 
     #[test]
     fn domain_of_hostnames() {
@@ -111,5 +132,14 @@ mod tests {
         assert_eq!(relevance("org/john", "example.org"), 0);
         assert_eq!(relevance("localhost/john", "localhost"), 1);
         assert_eq!(relevance("work/example.org/john", ""), 0);
+    }
+
+    #[test]
+    fn no_pinentry_status() {
+        assert!(is_no_pinentry("[GNUPG:] ERROR pkdecrypt_failed 67108949"));
+        assert!(is_no_pinentry("[GNUPG:] FAILURE decrypt 67108949"));
+        assert!(!is_no_pinentry("[GNUPG:] ERROR pkdecrypt_failed 67108963"));
+        assert!(!is_no_pinentry("[GNUPG:] DECRYPTION_FAILED"));
+        assert!(!is_no_pinentry("[GNUPG:] NODATA 85"));
     }
 }

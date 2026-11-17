@@ -28,7 +28,7 @@ const host = request => send({ host: request })
 const screenKey = () => `screen-${tab.id}`
 
 function show(view) {
-  for (const id of ['entries-view', 'dialog', 'suggester-view']) $(id).hidden = id !== view
+  for (const id of ['entries-view', 'dialog', 'decrypt-view', 'suggester-view']) $(id).hidden = id !== view
   chrome.storage.session.set({ [screenKey()]: { view, entry } })
 }
 
@@ -111,9 +111,25 @@ for (const form of document.querySelectorAll('.detected')) {
   }
 }
 
-async function showEntry(path) {
-  renderEntry(path, await host({ _cmd: 'get', entry: path }))
+async function showEntry(path, { pinentry = true } = {}) {
+  entry = path
+  const response = await host({ _cmd: 'get', entry: path, no_pinentry: !pinentry })
+  if (response.needs_pinentry) {
+    $('decrypt-entry').textContent = path
+    show('decrypt-view')
+    $('decrypt').focus()
+    return false
+  }
+  renderEntry(path, response)
+  return true
 }
+
+$('decrypt-view').onsubmit = async event => {
+  event.preventDefault()
+  await showEntry(entry)
+}
+
+$('decrypt-cancel').onclick = showEntries
 
 function renderEntry(path, { login, password, alternatives, otp, raw }) {
   entry = path
@@ -188,7 +204,7 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keydown', event => {
   if (event.key !== 'c' || event.ctrlKey || event.metaKey || event.altKey) return
   if (event.target.matches('input:not([readonly], [type=checkbox]), textarea:not([readonly]), select')) return
-  const cancel = [$('cancel'), $('suggester-cancel')].find(button => button.checkVisibility())
+  const cancel = [$('cancel'), $('decrypt-cancel'), $('suggester-cancel')].find(button => button.checkVisibility())
   if (!cancel) return
   event.preventDefault()
   cancel.click()
@@ -196,7 +212,7 @@ document.addEventListener('keydown', event => {
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Enter' || event.target !== document.body) return
-  ;[$('dialog'), $('suggester-view')].find(form => !form.hidden)?.requestSubmit()
+  ;[$('dialog'), $('decrypt-view'), $('suggester-view')].find(form => !form.hidden)?.requestSubmit()
 })
 
 function copiesOtp() {
@@ -275,13 +291,14 @@ async function init() {
   if (decrypted) return renderEntry(decrypted.entry, decrypted.response)
   const { [screenKey()]: screen } = await chrome.storage.session.get(screenKey())
   if (!screen || screen.view === 'entries-view') return showEntries()
+  let entryShown
   try {
-    await showEntry(screen.entry)
+    entryShown = await showEntry(screen.entry, { pinentry: false })
   } catch (error) {
     showEntries()
     throw error
   }
-  if (screen.view === 'suggester-view') {
+  if (entryShown && screen.view === 'suggester-view') {
     await configLoaded
     configureSuggester()
   }

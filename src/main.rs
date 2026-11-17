@@ -26,7 +26,11 @@ Usage:
 #[serde(tag = "_cmd", rename_all = "snake_case")]
 enum Request {
     List { hostname: String },
-    Get { entry: String },
+    Get {
+        entry: String,
+        #[serde(default)]
+        no_pinentry: bool,
+    },
     GetConfig,
     SetConfig { config: Config },
 }
@@ -81,11 +85,13 @@ fn handle(request: Request) -> Result<Value> {
             let (entries, domain) = store::list(&store, &hostname)?;
             json!({ "ok": true, "entries": entries, "domain": domain })
         }
-        Request::Get { entry } => {
+        Request::Get { entry, no_pinentry } => {
             let config = Config::load()?;
             let gpg = config.detect_gpg().ok_or("gpg not found")?;
             let store = config.detect_store().ok_or("password store not found")?;
-            let plaintext = store::decrypt(&gpg, &store, &entry)?;
+            let Some(plaintext) = store::decrypt(&gpg, &store, &entry, !no_pinentry)? else {
+                return Ok(json!({ "ok": true, "needs_pinentry": true }));
+            };
             let lines: Vec<&str> = plaintext.lines().collect();
 
             let login = config.default_login_suggester.suggest(&entry, &lines);

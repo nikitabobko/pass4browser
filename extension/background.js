@@ -36,7 +36,7 @@ async function handle({ tabId, host, fill, takeDecrypted }) {
   if (host) {
     const response = await askHost(host)
     // pinentry takes the focus away from the browser, which closes the popup while the host is still decrypting
-    if (host._cmd === 'get' && response.ok && !popupPort) {
+    if (host._cmd === 'get' && response.ok && !response.needs_pinentry && !popupPort) {
       decryptedWhilePopupClosed = { tabId, entry: host.entry, response }
       // If the browser refuses, the next manually opened popup picks the entry up
       chrome.action.openPopup().catch(() => {})

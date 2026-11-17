@@ -87,6 +87,14 @@
     </div>
   </form>
 
+  <form id="decrypt-view" hidden>
+    <p>Waiting for gpg decryption of <span id="decrypt-entry"></span></p>
+    <div class="actions">
+      <button type="button" id="decrypt-cancel" aria-keyshortcuts="c"><u>C</u>ancel</button>
+      <button id="decrypt" class="primary" aria-keyshortcuts="Enter">Decrypt</button>
+    </div>
+  </form>
+
   <form id="suggester-view" hidden>
     <div class="row">
       <label id="suggester-type-label">login is:</label>
