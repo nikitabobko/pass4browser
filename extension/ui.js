@@ -18,15 +18,23 @@ window.addEventListener('unhandledrejection', event => {
 
 async function send(message) {
   $('error').textContent = ''
-  const response = await chrome.runtime.sendMessage(message)
+  const response = await chrome.runtime.sendMessage({ ...message, tabId: tab.id })
   if (!response.ok) throw new Error(response.error_msg)
   return response
 }
 
 const host = request => send({ host: request })
 
+const screenKey = () => `screen-${tab.id}`
+
 function show(view) {
   for (const id of ['entries-view', 'dialog', 'suggester-view']) $(id).hidden = id !== view
+  chrome.storage.session.set({ [screenKey()]: { view, entry } })
+}
+
+function showEntries() {
+  show('entries-view')
+  $('search').focus()
 }
 
 function listButton(text, onclick) {
@@ -170,9 +178,12 @@ $('cancel').onclick = () => {
   $('password').value = ''
   rawContent = ''
   showRaw(false)
-  show('entries-view')
-  $('search').focus()
+  showEntries()
 }
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') window.close()
+})
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'c' || event.ctrlKey || event.metaKey || event.altKey) return
@@ -206,7 +217,6 @@ async function autofill() {
   if (copiesOtp()) await navigator.clipboard.writeText($('otp').value)
   await send({
     fill: {
-      tabId: tab.id,
       login: $('login').value,
       password: $('password').value,
       otp: $('otp').value,
@@ -228,7 +238,7 @@ function renderSuggesterFields() {
 
 $('suggester-type').onchange = renderSuggesterFields
 
-$('configure-suggester').onclick = () => {
+function configureSuggester() {
   const { _type, keys = [], format = 'key_value', fallback_login = '' } = config.default_login_suggester
   $('suggester-type').value = _type
   $('suggester-keys').value = keys.join(', ')
@@ -237,6 +247,8 @@ $('configure-suggester').onclick = () => {
   renderSuggesterFields()
   show('suggester-view')
 }
+
+$('configure-suggester').onclick = configureSuggester
 
 $('suggester-cancel').onclick = () => show('dialog')
 
@@ -257,10 +269,22 @@ $('suggester-view').onsubmit = async event => {
 async function init() {
   chrome.runtime.connect()
   ;[tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-  loadConfig()
+  const configLoaded = loadConfig()
   loadEntries()
   const { decrypted } = await send({ takeDecrypted: true })
-  if (decrypted) renderEntry(decrypted.entry, decrypted.response)
+  if (decrypted) return renderEntry(decrypted.entry, decrypted.response)
+  const { [screenKey()]: screen } = await chrome.storage.session.get(screenKey())
+  if (!screen || screen.view === 'entries-view') return showEntries()
+  try {
+    await showEntry(screen.entry)
+  } catch (error) {
+    showEntries()
+    throw error
+  }
+  if (screen.view === 'suggester-view') {
+    await configLoaded
+    configureSuggester()
+  }
 }
 
 init()

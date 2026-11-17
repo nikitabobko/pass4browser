@@ -11,6 +11,8 @@ chrome.runtime.onConnect.addListener(port => {
   })
 })
 
+chrome.tabs.onRemoved.addListener(tabId => chrome.storage.session.remove(`screen-${tabId}`))
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   handle(message).then(sendResponse, error => sendResponse({ ok: false, error_msg: error.message }))
   return true
@@ -24,8 +26,9 @@ async function askHost(request) {
   }
 }
 
-async function handle({ host, fill, takeDecrypted }) {
+async function handle({ tabId, host, fill, takeDecrypted }) {
   if (takeDecrypted) {
+    if (decryptedWhilePopupClosed?.tabId !== tabId) return { ok: true }
     const decrypted = decryptedWhilePopupClosed
     decryptedWhilePopupClosed = undefined
     return { ok: true, decrypted }
@@ -34,14 +37,14 @@ async function handle({ host, fill, takeDecrypted }) {
     const response = await askHost(host)
     // pinentry takes the focus away from the browser, which closes the popup while the host is still decrypting
     if (host._cmd === 'get' && response.ok && !popupPort) {
-      decryptedWhilePopupClosed = { entry: host.entry, response }
+      decryptedWhilePopupClosed = { tabId, entry: host.entry, response }
       // If the browser refuses, the next manually opened popup picks the entry up
       chrome.action.openPopup().catch(() => {})
     }
     return response
   }
   const [{ result: filled }] = await chrome.scripting.executeScript({
-    target: { tabId: fill.tabId },
+    target: { tabId },
     func: fillPage,
     args: [fill],
   })
