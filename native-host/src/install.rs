@@ -48,6 +48,7 @@ const MANIFEST_DIRS: [(&str, &str, &str); 3] = [
 pub fn install() -> Result<()> {
     let home = home_dir()?;
     let binary = env::current_exe()?;
+    eprintln!("I will register this binary: '{}' at the following manifests:", binary.to_string_lossy());
     for (dir, allowed_key, allowed_extension) in MANIFEST_DIRS {
         let manifest = json!({
             "name": "pass4browser",
@@ -60,7 +61,7 @@ pub fn install() -> Result<()> {
         let file = file_parent.join("pass4browser.json");
         fs::create_dir_all(file_parent)?;
         fs::write(&file, serde_json::to_string_pretty(&manifest)? + "\n")?;
-        eprintln!("Created a file: {}", file.display());
+        eprintln!("Created a file: '{}'", file.display());
     }
     Ok(())
 }
