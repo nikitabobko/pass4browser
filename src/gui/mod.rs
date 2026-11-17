@@ -153,6 +153,7 @@ enum View {
 
 struct App {
     page: Page,
+    entry_origin: String,
     config: Config,
     paths: Paths,
     events_tx: Sender<Event>,
@@ -172,6 +173,7 @@ impl App {
     fn new(page: Page, config: Config, events_tx: Sender<Event>, events: Receiver<Event>) -> App {
         let mut app = App {
             page,
+            entry_origin: String::new(),
             paths: Paths::detect(&config),
             config,
             events_tx,
@@ -228,6 +230,7 @@ impl App {
         };
         self.decryption += 1;
         let decryption = self.decryption;
+        self.entry_origin = self.page.origin.clone();
         self.view = View::Decrypting(path.clone());
         let events = self.events_tx.clone();
         let ctx = ctx.clone();
@@ -253,7 +256,7 @@ impl App {
         self.last_fill += 1;
         let fill = Outgoing::Fill {
             id: self.last_fill,
-            origin: self.page.origin.clone(),
+            origin: self.entry_origin.clone(),
             login: non_empty(&entry.login),
             password: non_empty(&entry.password),
             otp,
@@ -323,6 +326,7 @@ impl App {
                 }
             }
             Action::AddAccount => {
+                self.entry_origin = self.page.origin.clone();
                 let form = EditForm::new_account(self.entries.domain().to_string());
                 self.view = View::Edit(None, form);
             }
