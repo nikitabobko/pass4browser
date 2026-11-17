@@ -2,13 +2,18 @@ use super::{Action, Labels, copy_button, field, icon_button, submit_pressed};
 use crate::config::{self, Config};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{
-    Align, Event, Frame, Id, InputState, Key, Layout, Margin, Modifiers, Panel, ScrollArea,
-    TextEdit, Ui,
+    Align, Event, Frame, Id, InputState, Key, Layout, Margin, Modifiers, Panel, RichText,
+    ScrollArea, TextEdit, Ui,
 };
 use egui_material_icons::icons::ICON_EDIT;
 
 const MAX_SHOWN_ENTRIES: usize = 100;
 const FOOTER_GAP: i8 = 6;
+const SELECTION_HINT: &str = if cfg!(target_os = "macos") {
+    "Up/Down, or Ctrl/Cmd/Opt + J/K or N/P to move the selection"
+} else {
+    "Up/Down, or Ctrl/Alt + J/K or N/P to move the selection"
+};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum PathSetting {
@@ -160,6 +165,7 @@ fn footer(
     copied: Option<&'static str>,
 ) -> Option<Action> {
     let mut action = None;
+    ui.label(RichText::new(SELECTION_HINT).small().weak());
     let labels = Labels::new(ui, &["Config path:", "gpg path:", "pass store:"]);
     labels.row(ui, "Config path:", |ui| {
         if copy_button(ui, "config-path", copied, "Copy config path") {
