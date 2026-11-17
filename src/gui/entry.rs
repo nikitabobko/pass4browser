@@ -1,14 +1,11 @@
 use super::{
     ACTIONS_GAP, Action, Labels, actions, cancel_button, cancel_pressed, copy_button, field,
-    icon_button, key_hint_label, reveal_button, right_aligned, submit_pressed,
+    icon_button, primary_button, reveal_button, right_aligned, submit_pressed,
 };
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
 use eframe::egui::text::LayoutJob;
-use eframe::egui::{
-    Align, Button, Frame, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, TextWrapMode,
-    Ui, WidgetText, vec2,
-};
+use eframe::egui::{Align, Frame, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui};
 use egui_material_icons::icons::{ICON_ARROW_DROP_DOWN, ICON_SETTINGS};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -190,27 +187,12 @@ impl Entry {
 
         actions(ui, |ui| {
             let copies_otp = copy_otp_on_autofill && matches!(otp, Some(Ok(_)));
-            let selection = ui.visuals().selection;
-            let color = selection.stroke.color;
-            let label = |text| key_hint_label(ui, text, "Enter", color, color.gamma_multiply(0.6));
-            let widest = WidgetText::from(label(AUTOFILL_AND_COPY_OTP))
-                .into_galley(
-                    ui,
-                    Some(TextWrapMode::Extend),
-                    f32::INFINITY,
-                    TextStyle::Button,
-                )
-                .size()
-                .x;
-            let min_size = vec2(widest + 2.0 * ui.spacing().button_padding.x, 0.0);
-            let autofill = Button::new(label(if copies_otp {
+            let label = if copies_otp {
                 AUTOFILL_AND_COPY_OTP
             } else {
                 AUTOFILL
-            }))
-            .fill(selection.bg_fill)
-            .min_size(min_size);
-            if ui.add(autofill).clicked() {
+            };
+            if primary_button(ui, label, AUTOFILL_AND_COPY_OTP).clicked() {
                 action = Some(Action::Autofill);
             }
             if cancel_button(ui).clicked() {

@@ -1,4 +1,6 @@
-use super::{Action, Labels, actions, cancel_button, cancel_pressed, field, submit_pressed};
+use super::{
+    Action, Labels, actions, cancel_button, cancel_pressed, field, primary_button, submit_pressed,
+};
 use crate::login_suggester::{LineFormat, LoginSuggester};
 use eframe::egui::{ComboBox, Ui};
 
@@ -114,7 +116,7 @@ impl SuggesterForm {
         }
 
         actions(ui, |ui| {
-            if ui.button("Save").on_hover_text("Enter").clicked() {
+            if primary_button(ui, "Save", "Save").clicked() {
                 action = Some(Action::SaveSuggester(self.suggester()));
             }
             if cancel_button(ui).clicked() {
