@@ -14,17 +14,19 @@ pub enum LoginSuggester {
         fallback_login: String,
     },
     SecondLine {
+        #[serde(default)]
         format: LineFormat,
         #[serde(default)]
         fallback_login: String,
     },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum LineFormat {
-    Verbatim,
+    #[default]
     KeyValue,
+    Verbatim,
 }
 
 impl Default for LoginSuggester {

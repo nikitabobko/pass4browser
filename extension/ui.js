@@ -218,7 +218,7 @@ function renderSuggesterFields() {
 $('suggester-type').onchange = renderSuggesterFields
 
 $('configure-suggester').onclick = () => {
-  const { _type, keys = [], format = 'verbatim', fallback_login = '' } = config.default_login_suggester
+  const { _type, keys = [], format = 'key_value', fallback_login = '' } = config.default_login_suggester
   $('suggester-type').value = _type
   $('suggester-keys').value = keys.join(', ')
   $('suggester-format').value = format
