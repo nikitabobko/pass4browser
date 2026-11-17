@@ -3,6 +3,7 @@ if (!globalThis.pass4browserFieldIcon) {
 
   const ICON_SIZE = 18
   const RESCAN_DELAY_MS = 200
+  const OBSERVER_OPTIONS = { childList: true, subtree: true, attributes: true }
 
   const container = document.createElement('pass4browser-field-icon')
   const shadow = container.attachShadow({ mode: 'closed' })
@@ -101,7 +102,8 @@ if (!globalThis.pass4browserFieldIcon) {
   }
 
   const rescan = () => {
-    const inputs = new Set(Object.values(globalThis.pass4browser.findFields()).filter(Boolean))
+    const fields = globalThis.pass4browser.findFields(document, root => observer.observe(root, OBSERVER_OPTIONS))
+    const inputs = new Set(Object.values(fields).filter(Boolean))
     for (const [input, button] of icons) {
       if (inputs.has(input)) continue
       button.remove()
@@ -138,7 +140,9 @@ if (!globalThis.pass4browserFieldIcon) {
     }
   }
 
-  new MutationObserver(scheduleRescan).observe(document.documentElement, { childList: true, subtree: true, attributes: true })
+  // Mutations inside shadow roots aren't reported to observers of the document
+  const observer = new MutationObserver(scheduleRescan)
+  observer.observe(document.documentElement, OBSERVER_OPTIONS)
   addEventListener('scroll', scheduleReposition, { capture: true, passive: true })
   addEventListener('resize', scheduleReposition, { passive: true })
   rescan()

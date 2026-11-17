@@ -1,5 +1,6 @@
 // Injected on demand and registered as a content script, so it may run more than once in a page
 if (!globalThis.pass4browser) {
+  const parentOf = element => element.parentElement ?? element.getRootNode().host
   const isTiny = element => {
     const { width, height } = element.getBoundingClientRect()
     return width < 2 || height < 2
@@ -8,26 +9,37 @@ if (!globalThis.pass4browser) {
   // clipped away by a zero-size wrapper, before the visible email field
   const isVisible = input => {
     if (!input.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false
-    if (input.closest('[aria-hidden="true"]') || isTiny(input)) return false
+    if (isTiny(input)) return false
+    for (let element = input; element; element = parentOf(element)) {
+      if (element.getAttribute('aria-hidden') === 'true') return false
+    }
     const { right, bottom } = input.getBoundingClientRect()
     if (right + scrollX <= 0 || bottom + scrollY <= 0) return false
     // `overflow` of <body> applies to the viewport, so <body> itself never clips
-    for (let ancestor = input.parentElement; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
+    for (let ancestor = parentOf(input); ancestor && ancestor !== document.body; ancestor = parentOf(ancestor)) {
       if (isTiny(ancestor) && getComputedStyle(ancestor).overflow !== 'visible') return false
     }
     return true
   }
   const hint = input => [input.autocomplete, input.name, input.id, input.type].join(' ')
 
-  const findFields = (scope = document) => {
-    const inputs = [...scope.querySelectorAll('input')]
+  // reddit.com renders its login fields inside the open shadow roots of <faceplate-text-input>
+  const inputsIn = (scope, onShadowRoot) => [...scope.querySelectorAll('*')].flatMap(element => {
+    if (element.localName === 'input') return [element]
+    if (!element.shadowRoot) return []
+    onShadowRoot?.(element.shadowRoot)
+    return inputsIn(element.shadowRoot, onShadowRoot)
+  })
+
+  const findFields = (scope = document, onShadowRoot) => {
+    const inputs = inputsIn(scope, onShadowRoot)
       .filter(input => isVisible(input) && !input.disabled && !input.readOnly)
     const password = inputs.find(input => input.type === 'password')
     const otp = inputs.find(input =>
       input.type !== 'password' && /one-time-code|otp|2fa|mfa|one.?time|verification|auth.?code/i.test(hint(input)))
     const textInputs = inputs.filter(input => ['text', 'email', 'tel'].includes(input.type) && input !== otp)
     const login = password
-      ? textInputs.findLast(input => input.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING)
+      ? inputs.slice(0, inputs.indexOf(password)).findLast(input => textInputs.includes(input))
       : textInputs.find(input => /user|login|email|account/i.test(hint(input)))
     return { login, password, otp }
   }
@@ -61,7 +73,9 @@ if (!globalThis.pass4browser) {
     detect,
 
     detectMenuTarget(targetElementId) {
-      return detect(globalThis.browser?.menus?.getTargetElement(targetElementId) ?? document.activeElement)
+      let focused = document.activeElement
+      while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement
+      return detect(globalThis.browser?.menus?.getTargetElement(targetElementId) ?? focused)
     },
 
     fill(origin, values) {
@@ -74,7 +88,7 @@ if (!globalThis.pass4browser) {
         const input = fields[kind]
         if (!input || !values[kind]) continue
         input.value = values[kind]
-        input.dispatchEvent(new Event('input', { bubbles: true }))
+        input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
         input.dispatchEvent(new Event('change', { bubbles: true }))
         filled.push(kind)
       }
