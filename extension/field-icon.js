@@ -120,8 +120,12 @@ if (!globalThis.pass4browserFieldIcon) {
 
   let rescanTimer
   const scheduleRescan = () => {
-    clearTimeout(rescanTimer)
-    rescanTimer = setTimeout(rescan, RESCAN_DELAY_MS)
+    if (!rescanTimer) {
+      rescanTimer = setTimeout(() => {
+        rescanTimer = undefined
+        rescan()
+      }, RESCAN_DELAY_MS)
+    }
   }
 
   let repositionFrame
