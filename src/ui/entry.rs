@@ -1,6 +1,6 @@
 use super::{
-    Action, actions, cancel_button, cancel_pressed, copy_button, field, icon_button, row,
-    submit_pressed,
+    Action, actions, cancel_button, cancel_pressed, copy_button, field, icon_button, right_aligned,
+    row, submit_pressed,
 };
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
@@ -154,13 +154,15 @@ impl Entry {
             });
         }
 
-        let mut copy_otp = copy_otp_on_autofill;
-        if ui
-            .checkbox(&mut copy_otp, "Copy OTP automatically (if presented)")
-            .changed()
-        {
-            action = Some(Action::SetCopyOtp(copy_otp));
-        }
+        right_aligned(ui, |ui| {
+            let mut copy_otp = copy_otp_on_autofill;
+            if ui
+                .checkbox(&mut copy_otp, "Copy OTP automatically (if presented)")
+                .changed()
+            {
+                action = Some(Action::SetCopyOtp(copy_otp));
+            }
+        });
 
         actions(ui, |ui| {
             let copies_otp = copy_otp_on_autofill && matches!(otp, Some(Ok(_)));
