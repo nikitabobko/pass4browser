@@ -151,11 +151,14 @@ impl Entry {
             }
         });
         if self.raw_revealed {
-            Frame::group(ui.style()).show(ui, |ui| {
-                ScrollArea::both().max_height(240.0).show(ui, |ui| {
-                    ui.add(
-                        Label::new(RichText::new(self.plaintext.trim_end()).monospace()).extend(),
-                    );
+            labels.indented(ui, |ui| {
+                Frame::group(ui.style()).show(ui, |ui| {
+                    ScrollArea::both().max_height(240.0).show(ui, |ui| {
+                        ui.add(
+                            Label::new(RichText::new(self.plaintext.trim_end()).monospace())
+                                .extend(),
+                        );
+                    });
                 });
             });
         }
