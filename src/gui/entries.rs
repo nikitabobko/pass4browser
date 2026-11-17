@@ -2,11 +2,13 @@ use super::{Action, Labels, copy_button, field, icon_button, submit_pressed};
 use crate::config::{self, Config};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{
-    Align, Event, Id, InputState, Key, Layout, Modifiers, ScrollArea, TextEdit, Ui,
+    Align, Event, Frame, Id, InputState, Key, Layout, Margin, Modifiers, Panel, ScrollArea,
+    TextEdit, Ui,
 };
 use egui_material_icons::icons::ICON_EDIT;
 
 const MAX_SHOWN_ENTRIES: usize = 100;
+const FOOTER_GAP: i8 = 6;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum PathSetting {
@@ -99,6 +101,16 @@ impl Entries {
             }
         }
 
+        let footer_frame = Frame::new().inner_margin(Margin {
+            top: FOOTER_GAP,
+            ..Margin::ZERO
+        });
+        let footer_action = Panel::bottom("entries-footer")
+            .resizable(false)
+            .frame(footer_frame)
+            .show(ui, |ui| footer(ui, &mut self.editing, paths, copied))
+            .inner;
+
         let search = ui.add(
             TextEdit::singleline(&mut self.search)
                 .id(search_id)
@@ -116,7 +128,7 @@ impl Entries {
             self.selected = 0;
         }
 
-        ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+        ScrollArea::vertical().show(ui, |ui| {
             ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
                 for (index, entry) in shown.iter().enumerate() {
                     let response = ui.selectable_label(index == self.selected, entry.as_str());
@@ -137,69 +149,80 @@ impl Entries {
             });
         }
 
-        ui.separator();
-        let labels = Labels::new(ui, &["Config path:", "gpg path:", "pass store:"]);
-        labels.row(ui, "Config path:", |ui| {
-            if copy_button(ui, "config-path", copied, "Copy config path") {
-                action = Some(Action::Copy("config-path", paths.config.clone()));
-            }
-            ui.add(field(&mut paths.config.as_str()))
-                .on_hover_text(&paths.config);
-        });
-        let gpg = self.path_row(
-            ui,
-            labels,
-            PathSetting::Gpg,
-            "gpg path:",
-            &paths.gpg,
-            "Edit gpg path",
-        );
-        let store = self.path_row(
-            ui,
-            labels,
-            PathSetting::Store,
-            "pass store:",
-            &paths.store,
-            "Edit pass store path",
-        );
-        action.or(gpg).or(store)
+        action.or(footer_action)
     }
+}
 
-    fn path_row(
-        &mut self,
-        ui: &mut Ui,
-        labels: Labels,
-        setting: PathSetting,
-        label: &str,
-        detected: &str,
-        hover: &str,
-    ) -> Option<Action> {
-        labels.row(ui, label, |ui| {
-            let Some(edit) = self.editing.as_mut().filter(|edit| edit.setting == setting) else {
-                if icon_button(ui, ICON_EDIT, hover).clicked() {
-                    self.editing = Some(PathEdit {
-                        setting,
-                        value: detected.to_string(),
-                        focus: true,
-                    });
-                }
-                ui.add(field(&mut &*detected).hint_text("not found"))
-                    .on_hover_text(detected);
-                return None;
-            };
-            let response = ui.add(field(&mut edit.value));
-            if std::mem::take(&mut edit.focus) {
-                response.request_focus();
+fn footer(
+    ui: &mut Ui,
+    editing: &mut Option<PathEdit>,
+    paths: &Paths,
+    copied: Option<&'static str>,
+) -> Option<Action> {
+    let mut action = None;
+    let labels = Labels::new(ui, &["Config path:", "gpg path:", "pass store:"]);
+    labels.row(ui, "Config path:", |ui| {
+        if copy_button(ui, "config-path", copied, "Copy config path") {
+            action = Some(Action::Copy("config-path", paths.config.clone()));
+        }
+        ui.add(field(&mut paths.config.as_str()))
+            .on_hover_text(&paths.config);
+    });
+    let gpg = path_row(
+        ui,
+        editing,
+        labels,
+        PathSetting::Gpg,
+        "gpg path:",
+        &paths.gpg,
+        "Edit gpg path",
+    );
+    let store = path_row(
+        ui,
+        editing,
+        labels,
+        PathSetting::Store,
+        "pass store:",
+        &paths.store,
+        "Edit pass store path",
+    );
+    action.or(gpg).or(store)
+}
+
+fn path_row(
+    ui: &mut Ui,
+    editing: &mut Option<PathEdit>,
+    labels: Labels,
+    setting: PathSetting,
+    label: &str,
+    detected: &str,
+    hover: &str,
+) -> Option<Action> {
+    labels.row(ui, label, |ui| {
+        let Some(edit) = editing.as_mut().filter(|edit| edit.setting == setting) else {
+            if icon_button(ui, ICON_EDIT, hover).clicked() {
+                *editing = Some(PathEdit {
+                    setting,
+                    value: detected.to_string(),
+                    focus: true,
+                });
             }
-            if !response.lost_focus() {
-                return None;
-            }
-            let value = std::mem::take(&mut edit.value);
-            self.editing = None;
-            ui.input(|i| i.key_pressed(Key::Enter))
-                .then_some(Action::SetPath(setting, value))
-        })
-    }
+            ui.add(field(&mut &*detected).hint_text("not found"))
+                .on_hover_text(detected);
+            return None;
+        };
+        let response = ui.add(field(&mut edit.value));
+        if std::mem::take(&mut edit.focus) {
+            response.request_focus();
+        }
+        if !response.lost_focus() {
+            return None;
+        }
+        let value = std::mem::take(&mut edit.value);
+        *editing = None;
+        ui.input(|i| i.key_pressed(Key::Enter))
+            .then_some(Action::SetPath(setting, value))
+    })
 }
 
 fn selection_step(input: &mut InputState) -> isize {
