@@ -161,6 +161,15 @@ $('cancel').onclick = () => {
   $('search').focus()
 }
 
+document.addEventListener('keydown', event => {
+  if (event.key !== 'c' || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.target.matches('input:not([readonly]), textarea:not([readonly]), select')) return
+  const cancel = [$('cancel'), $('suggester-cancel')].find(button => button.checkVisibility())
+  if (!cancel) return
+  event.preventDefault()
+  cancel.click()
+})
+
 async function autofill() {
   await send({
     fill: {
