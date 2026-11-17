@@ -27,7 +27,6 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("install") => exit_on_error(install::install(args.get(2).map(String::as_str))),
-        #[cfg(target_os = "linux")]
         Some(clipboard::KEEPER_ARG) => exit_on_error(clipboard::keep()),
         _ if io::stdout().is_terminal() => print!("{HELP}"),
         _ => {

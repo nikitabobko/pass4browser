@@ -165,6 +165,7 @@ struct App {
     decryption: u64,
     last_fill: u64,
     pending_fill: Option<u64>,
+    pending_otp_copy: Option<String>,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
 }
@@ -185,6 +186,7 @@ impl App {
             decryption: 0,
             last_fill: 0,
             pending_fill: None,
+            pending_otp_copy: None,
             copied: None,
             placed: false,
         };
@@ -246,12 +248,9 @@ impl App {
             return;
         };
         let otp = entry.otp_code();
-        if self.config.automatically_copy_otp_on_autofill
-            && let Some(code) = &otp
-            && let Err(e) = clipboard::copy(code)
-        {
-            self.error = e.to_string();
-        }
+        let otp_copy = otp
+            .clone()
+            .filter(|_| self.config.automatically_copy_otp_on_autofill);
         let non_empty = |value: &str| Some(value.to_string()).filter(|value| !value.is_empty());
         self.last_fill += 1;
         let fill = Outgoing::Fill {
@@ -262,7 +261,10 @@ impl App {
             otp,
         };
         match send(&fill) {
-            Ok(()) => self.pending_fill = Some(self.last_fill),
+            Ok(()) => {
+                self.pending_fill = Some(self.last_fill);
+                self.pending_otp_copy = otp_copy;
+            }
             Err(e) => self.error = e.to_string(),
         }
     }
@@ -418,9 +420,17 @@ impl App {
                     return;
                 }
                 self.pending_fill = None;
+                let otp_copy = self.pending_otp_copy.take();
                 if !ok {
                     self.error = error_msg;
-                } else if filled
+                    return;
+                }
+                if let Some(code) = otp_copy
+                    && let Err(e) = clipboard::copy(&code)
+                {
+                    self.error = e.to_string();
+                }
+                if filled
                     .iter()
                     .any(|kind| matches!(kind, FieldKind::Password | FieldKind::Otp))
                 {
