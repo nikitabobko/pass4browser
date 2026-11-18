@@ -6,7 +6,7 @@ mod suggester;
 use crate::config::Config;
 use crate::login_suggester::LoginSuggester;
 use crate::protocol::{self, FieldKind, Incoming, Outgoing, Page};
-use crate::{Result, clipboard, mouse_pointer, store};
+use crate::{Result, clipboard, mouse_pointer, password_store};
 use edit::EditForm;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
@@ -197,7 +197,7 @@ impl App {
 
     fn load_entries(&mut self) {
         let listed = match self.config.detect_store() {
-            Some(store) => store::list(&store, self.page.hostname()),
+            Some(store) => password_store::list(&store, self.page.hostname()),
             None => Err("password store not found".into()),
         };
         match listed {
@@ -238,7 +238,7 @@ impl App {
         let events = self.events_tx.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
-            let result = store::decrypt(&gpg, &store, &path).map_err(|e| e.to_string());
+            let result = password_store::decrypt(&gpg, &store, &path).map_err(|e| e.to_string());
             let _ = events.send(Event::Decrypted { decryption, result });
             ctx.request_repaint();
         });
@@ -367,7 +367,7 @@ impl App {
         let ctx = ctx.clone();
         thread::spawn(move || {
             let saved = || {
-                store::save(&gpg, &store, old_path.as_deref(), &path, &content)?;
+                password_store::save(&gpg, &store, old_path.as_deref(), &path, &content)?;
                 let (files, message) = match old_path {
                     None => {
                         let message =
@@ -387,7 +387,7 @@ impl App {
                     }
                 };
                 let files: Vec<&str> = files.iter().map(String::as_str).collect();
-                store::commit(git.as_deref(), &store, &files, &message)
+                password_store::commit(git.as_deref(), &store, &files, &message)
             };
             let result = saved().map_err(|e| e.to_string());
             let _ = events.send(Event::Saved {

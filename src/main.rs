@@ -6,7 +6,7 @@ mod otp;
 mod generate_password;
 mod mouse_pointer;
 mod protocol;
-mod store;
+mod password_store;
 mod gui;
 
 use config::Config;
