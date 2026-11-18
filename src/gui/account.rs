@@ -124,7 +124,12 @@ impl Account {
         self.otp_uri.as_ref().map(|uri| otp::totp(uri, now))
     }
 
-    pub fn show(&mut self, ui: &mut Ui, copied: Option<&'static str>) -> Option<Action> {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        origin_moved: bool,
+        copied: Option<&'static str>,
+    ) -> Option<Action> {
         let mut action = if cancel_pressed(ui) {
             Some(Action::ShowAccountList)
         } else if command_pressed(ui, Key::E) {
@@ -138,6 +143,11 @@ impl Account {
             FieldKind::Otp => ("otp:", "Autofill OTP"),
         };
         let labels = Labels::new(ui, &[label, "raw:"]);
+        let autofill = if origin_moved {
+            "Autofill anyway"
+        } else {
+            autofill
+        };
         action = match self.field {
             FieldKind::Login => self.show_login(ui, labels),
             FieldKind::Password => self.show_password(ui, labels, copied),

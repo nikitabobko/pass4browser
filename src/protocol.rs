@@ -51,6 +51,9 @@ pub enum Incoming {
         filled: Vec<FieldKind>,
         #[serde(default)]
         error_msg: String,
+        /// The frame's origin when it isn't the `origin` of the fill
+        #[serde(default)]
+        page_origin: Option<String>,
     },
 }
 
@@ -190,6 +193,9 @@ mod tests {
         input.extend(frame(
             &json!({ "_msg": "fill_result", "id": 2, "ok": false, "error_msg": "gone" }),
         ));
+        input.extend(frame(&json!({
+            "_msg": "fill_result", "id": 3, "ok": false, "error_msg": "moved", "page_origin": "https://login.live.com"
+        })));
         let mut input = input.as_slice();
         assert_eq!(
             read::<Incoming>(&mut input).unwrap(),
@@ -204,7 +210,8 @@ mod tests {
                 id: 1,
                 ok: true,
                 filled: vec![FieldKind::Otp],
-                error_msg: String::new()
+                error_msg: String::new(),
+                page_origin: None
             })
         );
         assert_eq!(
@@ -213,7 +220,18 @@ mod tests {
                 id: 2,
                 ok: false,
                 filled: vec![],
-                error_msg: "gone".into()
+                error_msg: "gone".into(),
+                page_origin: None
+            })
+        );
+        assert_eq!(
+            read::<Incoming>(&mut input).unwrap(),
+            Some(Incoming::FillResult {
+                id: 3,
+                ok: false,
+                filled: vec![],
+                error_msg: "moved".into(),
+                page_origin: Some("https://login.live.com".into())
             })
         );
         assert_eq!(read::<Incoming>(&mut input).unwrap(), None);

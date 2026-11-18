@@ -170,6 +170,8 @@ enum View {
 struct App {
     page: Page,
     fill_origin: String,
+    /// The origin that the last fill was refused for, so that the next one can go there anyway
+    moved_origin: Option<String>,
     config: Config,
     paths: Paths,
     events_tx: Sender<Event>,
@@ -192,6 +194,7 @@ impl App {
         let mut app = App {
             page,
             fill_origin: String::new(),
+            moved_origin: None,
             paths: Paths::detect(&config),
             config,
             events_tx,
@@ -260,10 +263,13 @@ impl App {
         });
     }
 
-    fn autofill(&mut self) {
+    fn autofill(&mut self, moved_origin: Option<String>) {
         let View::Autofill(account) = &self.view else {
             return;
         };
+        if let Some(origin) = moved_origin {
+            self.fill_origin = origin;
+        }
         let field = account.field;
         let Some(value) = account.value() else {
             self.error = format!("The account has no {}", field_name(field));
@@ -287,10 +293,11 @@ impl App {
     fn apply(&mut self, action: Action, ctx: &egui::Context) {
         self.error.clear();
         self.notice.clear();
+        let moved_origin = self.moved_origin.take();
         match action {
             Action::Open(path) => self.open(path, ctx),
             Action::ShowAccountList => self.show_account_list(),
-            Action::Autofill => self.autofill(),
+            Action::Autofill => self.autofill(moved_origin),
             Action::ConfigureSuggester => {
                 if let View::Autofill(account) =
                     std::mem::replace(&mut self.view, View::AccountList)
@@ -480,6 +487,7 @@ impl App {
                 ok,
                 filled,
                 error_msg,
+                page_origin,
             }) => {
                 let Some((pending, field)) = self.pending_fill else {
                     return;
@@ -490,6 +498,7 @@ impl App {
                 self.pending_fill = None;
                 if !ok {
                     self.error = error_msg;
+                    self.moved_origin = page_origin;
                     return;
                 }
                 if filled.is_empty() {
@@ -656,7 +665,9 @@ impl eframe::App for App {
                 match &mut self.view {
                     View::AccountList => self.account_list.show(ui, &self.paths, copied),
                     View::Decrypting(path) => decrypting(ui, path),
-                    View::Autofill(account) => account.show(ui, copied),
+                    View::Autofill(account) => {
+                        account.show(ui, self.moved_origin.is_some(), copied)
+                    }
                     View::Suggester(_, form) => form.show(ui),
                     View::Edit(_, form) => form.show(ui, &self.paths),
                 }

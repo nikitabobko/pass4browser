@@ -115,7 +115,7 @@ if (!globalThis.pass4browser) {
 
     fill(origin, values, targetKinds) {
       if (location.origin !== origin) {
-        return { ok: false, error_msg: `The page is now ${location.origin}, not ${origin}` }
+        return { ok: false, error_msg: `The page is now ${location.origin}, not ${origin}`, page_origin: location.origin }
       }
       const target = anchorElement()
       if (targetKinds && !target) {
