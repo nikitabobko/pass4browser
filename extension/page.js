@@ -66,6 +66,15 @@ if (!globalThis.pass4browser) {
   const withSiblingPasswords = password => [password, ...fillableInputs(password.form ?? document)
     .filter(input => input !== password && isPasswordType(input))]
 
+  // account.apple.com ignores input into a field that isn't focused. Browsers don't fire focus events
+  // while their window is in the background, e.g. behind the pass4browser window
+  const focus = input => {
+    input.focus()
+    if (document.hasFocus()) return
+    input.dispatchEvent(new FocusEvent('focus'))
+    input.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }))
+  }
+
   let anchor
 
   const anchorElement = () => {
@@ -121,6 +130,7 @@ if (!globalThis.pass4browser) {
         if (!input || !values[kind]) continue
         const inputs = kind === 'password' && targetKinds?.length !== 1 ? withSiblingPasswords(input) : [input]
         for (const input of inputs) {
+          focus(input)
           input.value = values[kind]
           input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
           input.dispatchEvent(new Event('change', { bubbles: true }))
