@@ -3,3 +3,4 @@
 # Ignore dotfiles by default
 /.*
 !/.gitignore
+!/.github
