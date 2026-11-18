@@ -196,7 +196,7 @@ fn footer(
     let labels = Labels::new(ui, &["Config path:", "gpg path:", "pass store:"]);
     labels.row(ui, "Config path:", |ui| {
         if copy_button(ui, "config-path", copied, "Copy config path") {
-            action = Some(Action::Copy("config-path", paths.config.clone()));
+            action = Some(Action::CopyNonSecret("config-path", paths.config.clone()));
         }
         ui.add(field(&mut paths.config.as_str()))
             .on_hover_text(&paths.config);

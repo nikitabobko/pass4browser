@@ -136,7 +136,7 @@ pub enum Action {
     CancelSuggester,
     SetCopyOtp(bool),
     SetPath(PathSetting, String),
-    Copy(&'static str, String),
+    CopyNonSecret(&'static str, String),
     CopySecret(&'static str, Secret<String>),
     Edit,
     AddAccount,
@@ -319,7 +319,10 @@ impl App {
                     self.load_entries();
                 }
             }
-            Action::Copy(key, text) => self.record_copy(key, clipboard::copy(&text)),
+            Action::CopyNonSecret(key, text) => {
+                ctx.copy_text(text);
+                self.copied = Some((key, Instant::now()));
+            }
             Action::CopySecret(key, text) => self.record_copy(key, clipboard::copy_secret(&text)),
             Action::Edit => {
                 if let View::Entry(entry) = std::mem::replace(&mut self.view, View::Entries) {

@@ -10,7 +10,7 @@ const CLEAR_AFTER: Duration = Duration::from_secs(45);
 
 // X11 and Wayland serve the clipboard from the process that set it, and the window usually closes
 // right after copying, so a detached child keeps serving it until another app takes the clipboard
-pub fn copy(text: &str) -> Result<()> {
+pub fn copy_secret(text: &Secret<String>) -> Result<()> {
     let mut keeper = Command::new(std::env::current_exe()?)
         .arg(KEEPER_ARG)
         .stdin(Stdio::piped())
@@ -21,12 +21,8 @@ pub fn copy(text: &str) -> Result<()> {
         .stdin
         .take()
         .unwrap()
-        .write_all(text.as_bytes())?;
+        .write_all(text.expose_secret().as_bytes())?;
     Ok(())
-}
-
-pub fn copy_secret(text: &Secret<String>) -> Result<()> {
-    copy(text.expose_secret())
 }
 
 fn read_stdin() -> Result<Secret<String>> {
