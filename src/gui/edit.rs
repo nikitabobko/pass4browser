@@ -1,5 +1,5 @@
-use super::entries::{PathEdit, PathSetting, Paths, footer_panel, path_row};
-use super::entry::Entry;
+use super::account::Account;
+use super::account_list::{PathEdit, PathSetting, Paths, footer_panel, path_row};
 use super::{
     ACTIONS_GAP, Action, COMMAND_KEY, Labels, actions, cancel_button, cancel_pressed,
     command_pressed, field, primary_button,
@@ -22,11 +22,11 @@ pub struct EditForm {
 }
 
 impl EditForm {
-    pub fn new(entry: &Entry) -> EditForm {
+    pub fn new(account: &Account) -> EditForm {
         EditForm {
-            original_path: Some(entry.path.clone()),
-            path: entry.path.clone(),
-            content: entry.plaintext.clone(),
+            original_path: Some(account.path.clone()),
+            path: account.path.clone(),
+            content: account.plaintext.clone(),
             saving: false,
             editing_git_path: None,
             focus_content: true,

@@ -16,7 +16,7 @@ const MIN_RAW_HEIGHT: f32 = 80.0;
 const AUTOFILL: &str = "Autofill";
 const AUTOFILL_AND_COPY_OTP: &str = "Autofill & copy OTP";
 
-pub struct Entry {
+pub struct Account {
     pub path: String,
     pub plaintext: Secret<String>,
     pub login: Secret<String>,
@@ -29,12 +29,12 @@ pub struct Entry {
     alternatives_open: bool,
 }
 
-impl Entry {
+impl Account {
     pub fn new(
         path: String,
         plaintext: Secret<String>,
         default_suggester: &LoginSuggester,
-    ) -> Entry {
+    ) -> Account {
         let lines = plaintext
             .as_ref()
             .map(|plaintext| plaintext.lines().collect::<Vec<_>>());
@@ -56,7 +56,7 @@ impl Entry {
                 logins.push((alternative, name));
             }
         }
-        Entry {
+        Account {
             login: login.unwrap_or_default(),
             password: lines
                 .as_ref()
@@ -93,7 +93,7 @@ impl Entry {
         copied: Option<&'static str>,
     ) -> Option<Action> {
         let mut action = if cancel_pressed(ui) {
-            Some(Action::ShowEntries)
+            Some(Action::ShowAccountList)
         } else if command_pressed(ui, Key::E) {
             Some(Action::Edit)
         } else {
@@ -221,7 +221,7 @@ impl Entry {
                 action = Some(Action::Autofill);
             }
             if cancel_button(ui).clicked() {
-                action = Some(Action::ShowEntries);
+                action = Some(Action::ShowAccountList);
             }
         });
         action

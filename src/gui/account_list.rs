@@ -52,7 +52,7 @@ pub struct PathEdit {
 }
 
 #[derive(Default)]
-pub struct Entries {
+pub struct AccountList {
     list: Vec<String>,
     search: String,
     selected: usize,
@@ -61,7 +61,7 @@ pub struct Entries {
     domain: String,
 }
 
-impl Entries {
+impl AccountList {
     pub fn reset(&mut self, list: Vec<String>, domain: String) {
         self.list = list;
         self.search = domain.clone();
@@ -115,7 +115,7 @@ impl Entries {
             }
         }
 
-        let footer_action = footer_panel(ui, "entries-footer", |ui| {
+        let footer_action = footer_panel(ui, "account-list-footer", |ui| {
             footer(ui, &mut self.editing, paths, copied)
         });
 
