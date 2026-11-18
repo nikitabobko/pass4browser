@@ -28,7 +28,7 @@ fn main() {
     match args.get(1).map(String::as_str) {
         Some("install") => exit_on_error(install::install(args.get(2).map(String::as_str))),
         Some(clipboard::KEEPER_ARG) => exit_on_error(clipboard::keep()),
-        _ if io::stdout().is_terminal() => print!("{HELP}"),
+        _ if io::stdout().is_terminal() || io::stdin().is_terminal() => print!("{HELP}"),
         _ => {
             if let Err(e) = run_session() {
                 let error = Outgoing::Error {
