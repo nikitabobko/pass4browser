@@ -78,7 +78,7 @@ fn entry_file(store: &Path, entry: &str) -> Result<PathBuf> {
     Ok(store.join(format!("{entry}.gpg")))
 }
 
-pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<Secret> {
+pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<Secret<String>> {
     let file = entry_file(store, entry)?;
     if !file.is_file() {
         return Err(format!("no such entry: {entry}").into());
@@ -102,7 +102,7 @@ pub fn save(
     store: &Path,
     old_entry: Option<&str>,
     entry: &str,
-    plaintext: &Secret,
+    plaintext: &Secret<String>,
 ) -> Result<()> {
     let old_file = old_entry
         .filter(|old_entry| *old_entry != entry)

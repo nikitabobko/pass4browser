@@ -18,20 +18,26 @@ const AUTOFILL_AND_COPY_OTP: &str = "Autofill & copy OTP";
 
 pub struct Entry {
     pub path: String,
-    pub plaintext: Secret,
+    pub plaintext: Secret<String>,
     pub login: String,
-    pub password: Secret,
+    pub password: Secret<String>,
     /// Logins with the names of the suggesters that found them
     logins: Vec<(String, String)>,
-    otp_uri: Option<Secret>,
+    otp_uri: Option<Secret<String>>,
     password_revealed: bool,
     raw_revealed: bool,
     alternatives_open: bool,
 }
 
 impl Entry {
-    pub fn new(path: String, plaintext: Secret, default_suggester: &LoginSuggester) -> Entry {
-        let lines: Vec<&str> = plaintext.expose_secret().lines().collect();
+    pub fn new(
+        path: String,
+        plaintext: Secret<String>,
+        default_suggester: &LoginSuggester,
+    ) -> Entry {
+        let lines = plaintext
+            .as_ref()
+            .map(|plaintext| plaintext.lines().collect::<Vec<_>>());
         let login = default_suggester.suggest(&path, &lines);
         let mut logins: Vec<(String, String)> = login
             .iter()
@@ -50,12 +56,18 @@ impl Entry {
         }
         Entry {
             login: login.unwrap_or_default(),
-            password: Secret::new(lines.first().unwrap_or(&"").to_string()),
+            password: lines
+                .as_ref()
+                .map(|lines| lines.first().unwrap_or(&"").to_string()),
             logins,
             otp_uri: lines
-                .iter()
-                .find(|line| line.starts_with("otpauth://"))
-                .map(|line| Secret::new(line.to_string())),
+                .map(|lines| {
+                    lines
+                        .into_iter()
+                        .find(|line| line.starts_with("otpauth://"))
+                        .map(String::from)
+                })
+                .transpose(),
             password_revealed: false,
             raw_revealed: false,
             alternatives_open: false,
@@ -64,11 +76,11 @@ impl Entry {
         }
     }
 
-    fn otp(&self, now: u64) -> Option<Result<(Secret, u64), String>> {
+    fn otp(&self, now: u64) -> Option<Result<(Secret<String>, u64), String>> {
         self.otp_uri.as_ref().map(|uri| otp::totp(uri, now))
     }
 
-    pub fn otp_code(&self) -> Option<Secret> {
+    pub fn otp_code(&self) -> Option<Secret<String>> {
         self.otp(now().as_secs())?.ok().map(|(code, _)| code)
     }
 
@@ -135,7 +147,7 @@ impl Entry {
                 if copy_button(ui, "otp", copied, "Copy OTP code") {
                     action = Some(Action::CopySecret("otp", code.clone()));
                 }
-                ui.add(field(&mut code.expose_secret()).font(TextStyle::Monospace));
+                ui.add(field(&mut code.expose_secret().as_str()).font(TextStyle::Monospace));
             }
             Some(Err(error_msg)) => {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

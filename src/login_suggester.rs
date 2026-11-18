@@ -1,3 +1,4 @@
+use crate::secret::Secret;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -56,7 +57,7 @@ impl LoginSuggester {
     }
 
     /// `lines` are the lines of the decrypted file, the password line included
-    pub fn suggest(&self, entry: &str, lines: &[&str]) -> Option<String> {
+    pub fn suggest(&self, entry: &str, lines: &Secret<Vec<&str>>) -> Option<String> {
         let mut components = entry.rsplit('/');
         let (found, fallback_login) = match self {
             Self::FileName => (components.next(), ""),
@@ -66,6 +67,7 @@ impl LoginSuggester {
                 fallback_login,
             } => {
                 let fields: Vec<_> = lines
+                    .expose_secret()
                     .iter()
                     .skip(1)
                     .filter_map(|line| line.split_once(':'))
@@ -83,6 +85,7 @@ impl LoginSuggester {
                 fallback_login,
             } => {
                 let line = lines
+                    .expose_secret()
                     .get(1)
                     .copied()
                     .filter(|line| !line.starts_with("otpauth://"));
@@ -111,6 +114,10 @@ mod tests {
         "email: other@doe.org",
     ];
 
+    fn lines() -> Secret<Vec<&'static str>> {
+        Secret::new(LINES.to_vec())
+    }
+
     fn fallback() -> String {
         "fallback".to_string()
     }
@@ -118,11 +125,11 @@ mod tests {
     #[test]
     fn file_name() {
         assert_eq!(
-            LoginSuggester::FileName.suggest("work/example.org/john", &[]),
+            LoginSuggester::FileName.suggest("work/example.org/john", &Secret::default()),
             Some("john".into())
         );
         assert_eq!(
-            LoginSuggester::FileName.suggest("john", &[]),
+            LoginSuggester::FileName.suggest("john", &Secret::default()),
             Some("john".into())
         );
     }
@@ -133,14 +140,17 @@ mod tests {
             fallback_login: fallback(),
         };
         assert_eq!(
-            suggester.suggest("example.org/john/password", &[]),
+            suggester.suggest("example.org/john/password", &Secret::default()),
             Some("john".into())
         );
-        assert_eq!(suggester.suggest("password", &[]), Some(fallback()));
+        assert_eq!(
+            suggester.suggest("password", &Secret::default()),
+            Some(fallback())
+        );
         let suggester = LoginSuggester::ParentDirName {
             fallback_login: String::new(),
         };
-        assert_eq!(suggester.suggest("password", &[]), None);
+        assert_eq!(suggester.suggest("password", &Secret::default()), None);
     }
 
     #[test]
@@ -150,16 +160,19 @@ mod tests {
             fallback_login: fallback(),
         };
         assert_eq!(
-            suggester(&["login", "user"]).suggest("e", LINES),
+            suggester(&["login", "user"]).suggest("e", &lines()),
             Some("john@doe.org".into())
         );
         assert_eq!(
-            suggester(&["email", "user"]).suggest("e", LINES),
+            suggester(&["email", "user"]).suggest("e", &lines()),
             Some("other@doe.org".into())
         );
-        assert_eq!(suggester(&["login"]).suggest("e", LINES), Some(fallback()));
         assert_eq!(
-            suggester(&["hunter2"]).suggest("e", &["hunter2: x"]),
+            suggester(&["login"]).suggest("e", &lines()),
+            Some(fallback())
+        );
+        assert_eq!(
+            suggester(&["hunter2"]).suggest("e", &Secret::new(vec!["hunter2: x"])),
             Some(fallback())
         );
     }
@@ -171,23 +184,26 @@ mod tests {
             fallback_login: fallback(),
         };
         assert_eq!(
-            suggester(LineFormat::Verbatim).suggest("e", LINES),
+            suggester(LineFormat::Verbatim).suggest("e", &lines()),
             Some("url: https://example.org".into())
         );
         assert_eq!(
-            suggester(LineFormat::KeyValue).suggest("e", LINES),
+            suggester(LineFormat::KeyValue).suggest("e", &lines()),
             Some("https://example.org".into())
         );
         assert_eq!(
-            suggester(LineFormat::KeyValue).suggest("e", &["hunter2", "john"]),
+            suggester(LineFormat::KeyValue).suggest("e", &Secret::new(vec!["hunter2", "john"])),
             Some("john".into())
         );
         assert_eq!(
-            suggester(LineFormat::Verbatim).suggest("e", &["hunter2"]),
+            suggester(LineFormat::Verbatim).suggest("e", &Secret::new(vec!["hunter2"])),
             Some(fallback())
         );
         assert_eq!(
-            suggester(LineFormat::Verbatim).suggest("e", &["hunter2", "otpauth://totp/x?secret=A"]),
+            suggester(LineFormat::Verbatim).suggest(
+                "e",
+                &Secret::new(vec!["hunter2", "otpauth://totp/x?secret=A"])
+            ),
             Some(fallback())
         );
     }

@@ -96,11 +96,11 @@ enum Event {
     Disconnected,
     Decrypted {
         decryption: u64,
-        result: std::result::Result<Secret, String>,
+        result: std::result::Result<Secret<String>, String>,
     },
     Saved {
         path: String,
-        content: Secret,
+        content: Secret<String>,
         result: std::result::Result<bool, String>,
     },
 }
@@ -137,7 +137,7 @@ pub enum Action {
     SetCopyOtp(bool),
     SetPath(PathSetting, String),
     Copy(&'static str, String),
-    CopySecret(&'static str, Secret),
+    CopySecret(&'static str, Secret<String>),
     Edit,
     AddAccount,
     CancelEdit,
@@ -168,7 +168,7 @@ struct App {
     decryption: u64,
     last_fill: u64,
     pending_fill: Option<u64>,
-    pending_otp_copy: Option<Secret>,
+    pending_otp_copy: Option<Secret<String>>,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
 }
@@ -364,10 +364,12 @@ impl App {
         let git = self.config.detect_git();
         let old_path = form.original_path.clone();
         let path = form.path.trim().to_string();
-        let mut content = form.content.clone();
-        if !content.is_empty() && !content.expose_secret().ends_with('\n') {
-            content.expose_secret_mut().push('\n');
-        }
+        let content = form.content.clone().map(|mut content| {
+            if !content.is_empty() && !content.ends_with('\n') {
+                content.push('\n');
+            }
+            content
+        });
         form.saving = true;
         let events = self.events_tx.clone();
         let ctx = ctx.clone();

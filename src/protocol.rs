@@ -65,9 +65,9 @@ pub enum Outgoing {
         origin: String,
         login: Option<String>,
         #[serde(serialize_with = "expose_secret")]
-        password: Option<Secret>,
+        password: Option<Secret<String>>,
         #[serde(serialize_with = "expose_secret")]
-        otp: Option<Secret>,
+        otp: Option<Secret<String>>,
     },
     Error {
         error_msg: String,
@@ -75,7 +75,7 @@ pub enum Outgoing {
 }
 
 fn expose_secret<S: Serializer>(
-    secret: &Option<Secret>,
+    secret: &Option<Secret<String>>,
     serializer: S,
 ) -> std::result::Result<S::Ok, S::Error> {
     secret

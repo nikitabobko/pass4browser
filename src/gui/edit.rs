@@ -15,7 +15,7 @@ pub struct EditForm {
     /// `None` for a new account
     pub original_path: Option<String>,
     pub path: String,
-    pub content: Secret,
+    pub content: Secret<String>,
     pub saving: bool,
     editing_git_path: Option<PathEdit>,
     focus_content: bool,
@@ -47,9 +47,12 @@ impl EditForm {
     fn regenerate_first_line(&mut self) -> Option<Action> {
         match generate_password::generate_password() {
             Ok(password) => {
-                let content = self.content.expose_secret();
-                let rest = content.split_once('\n').map_or("", |(_, rest)| rest);
-                self.content = Secret::new(format!("{}\n{rest}", password.expose_secret()));
+                self.content = password.and_then(|password| {
+                    self.content.as_ref().map(|content| {
+                        let rest = content.split_once('\n').map_or("", |(_, rest)| rest);
+                        format!("{password}\n{rest}")
+                    })
+                });
                 None
             }
             Err(e) => Some(Action::Error(format!("failed to generate a password: {e}"))),

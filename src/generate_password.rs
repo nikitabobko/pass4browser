@@ -7,7 +7,7 @@ const LENGTH: usize = 25;
 const FIRST: u8 = b'!';
 const LAST: u8 = b'~';
 
-pub fn generate_password() -> io::Result<Secret> {
+pub fn generate_password() -> io::Result<Secret<String>> {
     let count = (LAST - FIRST + 1) as u16;
     // Bytes at or above the largest multiple of `count` would make the first characters likelier
     let limit = 256 / count * count;

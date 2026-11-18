@@ -25,11 +25,11 @@ pub fn copy(text: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn copy_secret(text: &Secret) -> Result<()> {
+pub fn copy_secret(text: &Secret<String>) -> Result<()> {
     copy(text.expose_secret())
 }
 
-fn read_stdin() -> Result<Secret> {
+fn read_stdin() -> Result<Secret<String>> {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text)?;
     Ok(Secret::new(text))
