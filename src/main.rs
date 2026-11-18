@@ -3,7 +3,7 @@ mod config;
 mod install;
 mod login_suggester;
 mod otp;
-mod password;
+mod generate_password;
 mod mouse_pointer;
 mod protocol;
 mod store;

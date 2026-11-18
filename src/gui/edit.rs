@@ -4,7 +4,7 @@ use super::{
     ACTIONS_GAP, Action, COMMAND_KEY, Labels, actions, cancel_button, cancel_pressed,
     command_pressed, field, primary_button,
 };
-use crate::password;
+use crate::generate_password;
 use eframe::egui::{Align, Button, Id, Key, Layout, ScrollArea, TextEdit, TextStyle, Ui, vec2};
 
 const SAVE: &str = "Save & commit";
@@ -44,7 +44,7 @@ impl EditForm {
     }
 
     fn regenerate_first_line(&mut self) -> Option<Action> {
-        match password::generate() {
+        match generate_password::generate_password() {
             Ok(password) => {
                 let rest = self.content.split_once('\n').map_or("", |(_, rest)| rest);
                 self.content = format!("{password}\n{rest}");

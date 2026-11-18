@@ -6,7 +6,7 @@ const LENGTH: usize = 25;
 const FIRST: u8 = b'!';
 const LAST: u8 = b'~';
 
-pub fn generate() -> io::Result<String> {
+pub fn generate_password() -> io::Result<String> {
     let count = (LAST - FIRST + 1) as u16;
     // Bytes at or above the largest multiple of `count` would make the first characters likelier
     let limit = 256 / count * count;
@@ -28,9 +28,9 @@ mod tests {
 
     #[test]
     fn generated_passwords() {
-        let password = generate().unwrap();
+        let password = generate_password().unwrap();
         assert_eq!(password.len(), LENGTH);
         assert!(password.bytes().all(|byte| (FIRST..=LAST).contains(&byte)));
-        assert_ne!(password, generate().unwrap());
+        assert_ne!(password, generate_password().unwrap());
     }
 }
