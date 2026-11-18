@@ -89,6 +89,27 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   }
 })
 
+chrome.tabs.onUpdated.addListener((tabId, { status }) => {
+  const session = sessions.get(tabId)
+  if (!session) return
+  if (status === 'loading') session.navigated = true
+  if (status !== 'complete' || !session.navigated) return
+  session.navigated = false
+  detect(tabId)
+    .then(({ frameId, result }) => {
+      if (sessions.get(tabId) !== session) return
+      session.frameId = frameId
+      session.targetKinds = null
+      session.port.postMessage({ _msg: 'page', page: result, focus: false })
+      return watch(tabId, frameId)
+    })
+    .catch(() => {
+      if (sessions.get(tabId) !== session) return
+      session.port.disconnect()
+      sessions.delete(tabId)
+    })
+})
+
 chrome.tabs.onRemoved.addListener(tabId => {
   sessions.get(tabId)?.port.disconnect()
   sessions.delete(tabId)
@@ -110,6 +131,13 @@ async function detect(tabId, frameId, targetElementId) {
   return results.filter(({ result }) => result).reduce((best, result) => rank(result) < rank(best) ? result : best)
 }
 
+function watch(tabId, frameId) {
+  return chrome.scripting.executeScript({
+    target: { tabId, frameIds: [frameId] },
+    func: () => globalThis.pass4browser.watch(),
+  })
+}
+
 async function detectIn(target, targetElementId) {
   await chrome.scripting.executeScript({ target, files: ['page.js'] })
   return chrome.scripting.executeScript({
@@ -127,6 +155,7 @@ function startOrFocus(tabId, frameId, page, targetKinds = null) {
     existing.frameId = frameId
     existing.targetKinds = targetKinds
     existing.port.postMessage({ _msg: 'page', page, focus: true })
+    watch(tabId, frameId).catch(() => {})
     return
   }
   const session = { port: chrome.runtime.connectNative(HOST_NAME), frameId, targetKinds, ready: false }
@@ -139,6 +168,7 @@ function startOrFocus(tabId, frameId, page, targetKinds = null) {
     showError(tabId, session.error ?? `${reason} ${INSTALL_HINT}`)
   })
   session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page })
+  watch(tabId, frameId).catch(() => {})
 }
 
 async function onHostMessage(tabId, session, message) {
@@ -159,7 +189,9 @@ async function onHostMessage(tabId, session, message) {
     case 'fill': {
       const { id, origin, login, password, otp } = message
       const result = await fill(tabId, session.frameId, origin, { login, password, otp }, session.targetKinds)
-      if (sessions.get(tabId) === session) session.port.postMessage({ _msg: 'fill_result', id, ...result })
+      if (sessions.get(tabId) !== session) return
+      if (result.ok && result.filled.length) session.targetKinds = null
+      session.port.postMessage({ _msg: 'fill_result', id, ...result })
     }
   }
 }

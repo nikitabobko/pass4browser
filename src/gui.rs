@@ -30,6 +30,7 @@ use suggester::SuggesterForm;
 const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
 const POINTER_GAP: f32 = 12.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
+const PASSWORD_PAGE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
 const ACTIONS_GAP: f32 = 4.0;
@@ -54,21 +55,33 @@ pub fn run(page: Page, config: Config) -> Result<()> {
             .with_window_level(egui::WindowLevel::AlwaysOnTop),
         ..Default::default()
     };
-    eframe::run_native(
-        "pass4browser",
-        options,
-        Box::new(|cc| {
-            egui_material_icons::initialize(&cc.egui_ctx);
-            cc.egui_ctx.all_styles_mut(square_corners);
-            let (events_tx, events) = mpsc::channel();
-            spawn_stdin_reader(cc.egui_ctx.clone(), events_tx.clone());
-            send(&Outgoing::Ready {
-                v: protocol::VERSION,
-            })?;
-            Ok(Box::new(App::new(page, config, events_tx, events)))
-        }),
-    )?;
-    Ok(())
+    let ctx = egui::Context::default();
+    egui_material_icons::initialize(&ctx);
+    ctx.all_styles_mut(square_corners);
+    let (events_tx, events) = mpsc::channel();
+    spawn_stdin_reader(ctx.clone(), events_tx.clone());
+    let mut app = App::new(page, config, events_tx, events);
+    let mut ready = Some(Outgoing::Ready {
+        v: protocol::VERSION,
+    });
+    loop {
+        app.placed = false;
+        app.awaiting_password_page = false;
+        eframe::run_native_ext(
+            "pass4browser",
+            options.clone(),
+            Some(ctx.clone()),
+            Box::new(|_| {
+                if let Some(ready) = ready.take() {
+                    send(&ready)?;
+                }
+                Ok(Box::new(Window(&mut app)))
+            }),
+        )?;
+        if !(app.awaiting_password_page && app.wait_for_reopen()) {
+            return Ok(());
+        }
+    }
 }
 
 fn square_corners(style: &mut Style) {
@@ -171,6 +184,7 @@ struct App {
     pending_otp_copy: Option<Secret<String>>,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
+    awaiting_password_page: bool,
 }
 
 impl App {
@@ -192,6 +206,7 @@ impl App {
             pending_otp_copy: None,
             copied: None,
             placed: false,
+            awaiting_password_page: false,
         };
         app.load_entries();
         app
@@ -414,14 +429,55 @@ impl App {
         });
     }
 
+    fn set_page(&mut self, page: Page) {
+        let rerank = page.hostname() != self.page.hostname();
+        self.page = page;
+        if rerank && matches!(self.view, View::AccountList) {
+            self.load_entries();
+        }
+    }
+
+    fn has_password_field(&self) -> bool {
+        self.page.fields.contains(&FieldKind::Password)
+    }
+
+    fn account_has_password(&self) -> bool {
+        matches!(&self.view, View::Account(account) if !account.password.is_empty())
+    }
+
+    fn wait_for_reopen(&mut self) -> bool {
+        let deadline = Instant::now() + PASSWORD_PAGE_TIMEOUT;
+        while !self.has_password_field() {
+            match self
+                .events
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(Event::Message(Incoming::Page { page, focus })) => {
+                    self.set_page(page);
+                    if focus {
+                        return true;
+                    }
+                }
+                Ok(Event::Message(Incoming::Start { .. })) => {
+                    eprintln!("error: unexpected `start`");
+                    return false;
+                }
+                Ok(Event::Disconnected) | Err(_) => return false,
+                Ok(_) => {}
+            }
+        }
+        true
+    }
+
+    fn close(&mut self, ctx: &egui::Context) {
+        self.awaiting_password_page = false;
+        ctx.send_viewport_cmd(ViewportCommand::Close);
+    }
+
     fn handle(&mut self, event: Event, ctx: &egui::Context) {
         match event {
             Event::Message(Incoming::Page { page, focus }) => {
-                let rerank = page.hostname() != self.page.hostname();
-                self.page = page;
-                if rerank && matches!(self.view, View::AccountList) {
-                    self.load_entries();
-                }
+                self.set_page(page);
                 if focus {
                     ctx.send_viewport_cmd(ViewportCommand::Focus);
                 }
@@ -446,22 +502,24 @@ impl App {
                 {
                     self.error = e.to_string();
                 }
-                if filled
-                    .iter()
-                    .any(|kind| matches!(kind, FieldKind::Password | FieldKind::Otp))
-                {
-                    ctx.send_viewport_cmd(ViewportCommand::Close);
-                } else if filled.is_empty() {
+                if filled.is_empty() {
                     self.error = "No login fields found on this page".into();
-                } else {
+                } else if filled == [FieldKind::Login]
+                    && self.account_has_password()
+                    && !self.has_password_field()
+                {
                     self.notice = "Filled the login".into();
+                    self.awaiting_password_page = true;
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                } else {
+                    self.close(ctx);
                 }
             }
             Event::Message(Incoming::Start { .. }) => {
                 eprintln!("error: unexpected `start`");
-                ctx.send_viewport_cmd(ViewportCommand::Close);
+                self.close(ctx);
             }
-            Event::Disconnected => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Event::Disconnected => self.close(ctx),
             Event::Decrypted { decryption, result } => {
                 if decryption != self.decryption {
                     return;
@@ -541,6 +599,18 @@ impl App {
     }
 }
 
+struct Window<'a>(&'a mut App);
+
+impl eframe::App for Window<'_> {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        eframe::App::logic(self.0, ctx, frame);
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        eframe::App::ui(self.0, ui, frame);
+    }
+}
+
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(event) = self.events.try_recv() {
@@ -559,7 +629,7 @@ impl eframe::App for App {
             (escape_closes && i.key_pressed(Key::Escape))
                 || i.consume_key(Modifiers::COMMAND, Key::W)
         }) {
-            ctx.send_viewport_cmd(ViewportCommand::Close);
+            self.close(&ctx);
         }
         let copied = self.copied(&ctx);
         let action = CentralPanel::default()

@@ -76,6 +76,7 @@ if (!globalThis.pass4browser) {
   }
 
   let anchor
+  let watching = false
 
   const anchorElement = () => {
     const element = anchor?.deref()
@@ -137,7 +138,30 @@ if (!globalThis.pass4browser) {
         }
         filled.push(kind)
       }
+      if (filled.length) anchor = undefined
       return { ok: true, filled }
+    },
+
+    watch() {
+      if (watching) return
+      watching = true
+      const options = { childList: true, subtree: true, attributes: true }
+      let reportedPage = JSON.stringify(page())
+      let rescanTimer
+      // Mutations inside shadow roots aren't reported to observers of the document
+      const observeShadowRoots = () => inputsIn(document, root => observer.observe(root, options))
+      const observer = new MutationObserver(() => {
+        rescanTimer ??= setTimeout(() => {
+          rescanTimer = undefined
+          observeShadowRoots()
+          const current = JSON.stringify(page())
+          if (current === reportedPage) return
+          reportedPage = current
+          chrome.runtime.sendMessage({ pageChanged: JSON.parse(current) }).catch(() => {})
+        }, 200)
+      })
+      observer.observe(document.documentElement, options)
+      observeShadowRoots()
     },
   }
 }

@@ -40,7 +40,6 @@ if (!globalThis.pass4browserFieldIcon) {
   document.documentElement.append(container)
 
   const icons = new Map()
-  let reportedPage
 
   const createIcon = input => {
     const button = document.createElement('button')
@@ -114,11 +113,6 @@ if (!globalThis.pass4browserFieldIcon) {
       if (!icons.has(input)) icons.set(input, createIcon(input))
     }
     reposition()
-
-    const page = JSON.stringify(globalThis.pass4browser.page())
-    if (page === reportedPage) return
-    reportedPage = page
-    chrome.runtime.sendMessage({ pageChanged: JSON.parse(page) }).catch(() => {})
   }
 
   let rescanTimer
