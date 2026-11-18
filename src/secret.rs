@@ -1,3 +1,8 @@
+/// Anything decrypted from the store, or derived from it, along with generated passwords and OTP
+/// codes. `expose_secret` and `expose_secret_mut` are the only ways out, so grepping for them lists
+/// every place secret data leaves the type. To keep it that way, there is deliberately no `Debug`,
+/// `Display`, `Serialize`, `PartialEq` or `Deref`. Transform secrets with `map` and `and_then`
+/// instead of exposing them.
 #[derive(Clone, Default)]
 pub struct Secret<T>(T);
 
