@@ -6,7 +6,7 @@ mod suggester;
 use crate::config::Config;
 use crate::login_suggester::LoginSuggester;
 use crate::protocol::{self, FieldKind, Incoming, Outgoing, Page};
-use crate::{Result, clipboard, pointer, store};
+use crate::{Result, clipboard, mouse_pointer, store};
 use edit::EditForm;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
@@ -501,7 +501,7 @@ impl App {
         let pixels_per_point = ctx
             .input(|i| i.viewport().native_pixels_per_point)
             .unwrap_or(1.0);
-        if let Some(pointer) = pointer::locate(pixels_per_point) {
+        if let Some(pointer) = mouse_pointer::locate(pixels_per_point) {
             let size = ctx
                 .input(|i| i.viewport().outer_rect)
                 .map_or(WINDOW_SIZE, |rect| rect.size());

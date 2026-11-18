@@ -1,13 +1,13 @@
 use eframe::egui::{Pos2, Rect, pos2, vec2};
 
 /// In logical points, with the origin at the top-left corner of the primary screen
-pub struct Pointer {
+pub struct MousePointer {
     pub position: Pos2,
     pub screen: Rect,
 }
 
 #[cfg(target_os = "macos")]
-pub fn locate(_pixels_per_point: f32) -> Option<Pointer> {
+pub fn locate(_pixels_per_point: f32) -> Option<MousePointer> {
     use objc2_app_kit::{NSEvent, NSScreen};
     use objc2_foundation::{MainThreadMarker, NSRect};
 
@@ -28,14 +28,14 @@ pub fn locate(_pixels_per_point: f32) -> Option<Pointer> {
     let screen = screens
         .iter()
         .find(|screen| flip(screen.frame()).contains(position))?;
-    Some(Pointer {
+    Some(MousePointer {
         position,
         screen: flip(screen.visibleFrame()),
     })
 }
 
 #[cfg(target_os = "linux")]
-pub fn locate(pixels_per_point: f32) -> Option<Pointer> {
+pub fn locate(pixels_per_point: f32) -> Option<MousePointer> {
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::ConnectionExt;
 
@@ -46,7 +46,7 @@ pub fn locate(pixels_per_point: f32) -> Option<Pointer> {
     let (connection, screen) = x11rb::connect(None).ok()?;
     let screen = &connection.setup().roots[screen];
     let pointer = connection.query_pointer(screen.root).ok()?.reply().ok()?;
-    Some(Pointer {
+    Some(MousePointer {
         position: pos2(pointer.root_x.into(), pointer.root_y.into()) / pixels_per_point,
         screen: Rect::from_min_size(
             Pos2::ZERO,

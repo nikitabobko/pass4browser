@@ -4,7 +4,7 @@ mod install;
 mod login_suggester;
 mod otp;
 mod password;
-mod pointer;
+mod mouse_pointer;
 mod protocol;
 mod store;
 mod gui;
