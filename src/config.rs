@@ -26,9 +26,13 @@ pub struct Config {
     pub git_path: Option<PathBuf>,
 }
 
-fn is_true(value: &bool) -> bool { *value }
+fn is_true(value: &bool) -> bool {
+    *value
+}
 
-fn default_true() -> bool { true }
+fn default_true() -> bool {
+    true
+}
 
 impl Default for Config {
     fn default() -> Self {

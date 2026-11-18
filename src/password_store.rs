@@ -11,7 +11,9 @@ pub fn list(store: &Path, hostname: &str) -> Result<(Vec<String>, String)> {
     let mut entries = Vec::new();
     walk(store, "", &mut entries, &mut HashSet::new())?;
     entries.sort_by_cached_key(|entry| (Reverse(relevance(entry, hostname)), entry.clone()));
-    let best = entries.first().map_or(0, |entry| relevance(entry, hostname));
+    let best = entries
+        .first()
+        .map_or(0, |entry| relevance(entry, hostname));
     Ok((entries, domain(hostname, best)))
 }
 
@@ -157,7 +159,13 @@ fn recipients(store: &Path, entry: &str) -> Result<Vec<String>> {
         if ids_file.is_file() {
             let ids: Vec<String> = fs::read_to_string(&ids_file)?
                 .lines()
-                .map(|line| line.split('#').next().unwrap_or_default().trim().to_string())
+                .map(|line| {
+                    line.split('#')
+                        .next()
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string()
+                })
                 .filter(|id| !id.is_empty())
                 .collect();
             if ids.is_empty() {

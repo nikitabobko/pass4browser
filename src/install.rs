@@ -61,7 +61,10 @@ pub fn install(target: Option<&str>) -> Result<()> {
         .ok_or(format!("usage: {USAGE}"))?;
     let home = home_dir()?;
     let binary = env::current_exe()?;
-    eprintln!("I will register this binary: '{}' at the following manifests:", binary.to_string_lossy());
+    eprintln!(
+        "I will register this binary: '{}' at the following manifests:",
+        binary.to_string_lossy()
+    );
     for (_, dir, allowed_key, allowed_extension) in MANIFEST_DIRS
         .into_iter()
         .filter(|(browser, ..)| target == "all" || *browser == target)

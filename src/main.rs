@@ -1,14 +1,14 @@
 mod clipboard;
 mod config;
+mod generate_password;
+mod gui;
 mod install;
 mod login_suggester;
-mod otp;
-mod generate_password;
 mod mouse_pointer;
-mod protocol;
+mod otp;
 mod password_store;
+mod protocol;
 mod secret;
-mod gui;
 
 use config::Config;
 use protocol::Outgoing;
