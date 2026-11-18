@@ -5,6 +5,7 @@ use super::{
     command_pressed, field, primary_button,
 };
 use crate::generate_password;
+use crate::secret::Secret;
 use eframe::egui::{Align, Button, Id, Key, Layout, ScrollArea, TextEdit, TextStyle, Ui, vec2};
 
 const SAVE: &str = "Save & commit";
@@ -14,7 +15,7 @@ pub struct EditForm {
     /// `None` for a new account
     pub original_path: Option<String>,
     pub path: String,
-    pub content: String,
+    pub content: Secret,
     pub saving: bool,
     editing_git_path: Option<PathEdit>,
     focus_content: bool,
@@ -36,7 +37,7 @@ impl EditForm {
         EditForm {
             original_path: None,
             path,
-            content: String::new(),
+            content: Secret::default(),
             saving: false,
             editing_git_path: None,
             focus_content: true,
@@ -46,8 +47,9 @@ impl EditForm {
     fn regenerate_first_line(&mut self) -> Option<Action> {
         match generate_password::generate_password() {
             Ok(password) => {
-                let rest = self.content.split_once('\n').map_or("", |(_, rest)| rest);
-                self.content = format!("{password}\n{rest}");
+                let content = self.content.expose_secret();
+                let rest = content.split_once('\n').map_or("", |(_, rest)| rest);
+                self.content = Secret::new(format!("{}\n{rest}", password.expose_secret()));
                 None
             }
             Err(e) => Some(Action::Error(format!("failed to generate a password: {e}"))),
@@ -108,7 +110,7 @@ impl EditForm {
             .max_height(height)
             .auto_shrink(false)
             .show(ui, |ui| {
-                let content = TextEdit::multiline(&mut self.content)
+                let content = TextEdit::multiline(self.content.expose_secret_mut())
                     .id(content_id)
                     .font(TextStyle::Monospace)
                     .desired_width(f32::INFINITY)

@@ -1,6 +1,7 @@
 use crate::Result;
+use crate::secret::Secret;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::io::{self, Read, Write};
 
@@ -63,12 +64,24 @@ pub enum Outgoing {
         id: u64,
         origin: String,
         login: Option<String>,
-        password: Option<String>,
-        otp: Option<String>,
+        #[serde(serialize_with = "expose_secret")]
+        password: Option<Secret>,
+        #[serde(serialize_with = "expose_secret")]
+        otp: Option<Secret>,
     },
     Error {
         error_msg: String,
     },
+}
+
+fn expose_secret<S: Serializer>(
+    secret: &Option<Secret>,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    secret
+        .as_ref()
+        .map(Secret::expose_secret)
+        .serialize(serializer)
 }
 
 /// `None` at the end of the input
@@ -213,7 +226,7 @@ mod tests {
             id: 1,
             origin: "https://example.org".into(),
             login: Some("john".into()),
-            password: Some("hunter2".into()),
+            password: Some(Secret::new("hunter2".into())),
             otp: None,
         };
         write(&mut output, &fill).unwrap();

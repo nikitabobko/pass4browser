@@ -4,6 +4,7 @@ use super::{
 };
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
+use crate::secret::Secret;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
     Align, Frame, Key, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui,
@@ -17,20 +18,20 @@ const AUTOFILL_AND_COPY_OTP: &str = "Autofill & copy OTP";
 
 pub struct Entry {
     pub path: String,
-    pub plaintext: String,
+    pub plaintext: Secret,
     pub login: String,
-    pub password: String,
+    pub password: Secret,
     /// Logins with the names of the suggesters that found them
     logins: Vec<(String, String)>,
-    otp_uri: Option<String>,
+    otp_uri: Option<Secret>,
     password_revealed: bool,
     raw_revealed: bool,
     alternatives_open: bool,
 }
 
 impl Entry {
-    pub fn new(path: String, plaintext: String, default_suggester: &LoginSuggester) -> Entry {
-        let lines: Vec<&str> = plaintext.lines().collect();
+    pub fn new(path: String, plaintext: Secret, default_suggester: &LoginSuggester) -> Entry {
+        let lines: Vec<&str> = plaintext.expose_secret().lines().collect();
         let login = default_suggester.suggest(&path, &lines);
         let mut logins: Vec<(String, String)> = login
             .iter()
@@ -49,12 +50,12 @@ impl Entry {
         }
         Entry {
             login: login.unwrap_or_default(),
-            password: lines.first().unwrap_or(&"").to_string(),
+            password: Secret::new(lines.first().unwrap_or(&"").to_string()),
             logins,
             otp_uri: lines
                 .iter()
                 .find(|line| line.starts_with("otpauth://"))
-                .map(|line| line.to_string()),
+                .map(|line| Secret::new(line.to_string())),
             password_revealed: false,
             raw_revealed: false,
             alternatives_open: false,
@@ -63,11 +64,11 @@ impl Entry {
         }
     }
 
-    fn otp(&self, now: u64) -> Option<Result<(String, u64), String>> {
+    fn otp(&self, now: u64) -> Option<Result<(Secret, u64), String>> {
         self.otp_uri.as_ref().map(|uri| otp::totp(uri, now))
     }
 
-    pub fn otp_code(&self) -> Option<String> {
+    pub fn otp_code(&self) -> Option<Secret> {
         self.otp(now().as_secs())?.ok().map(|(code, _)| code)
     }
 
@@ -120,10 +121,10 @@ impl Entry {
                 self.password_revealed = !self.password_revealed;
             }
             if copy_button(ui, "password", copied, "Copy password") {
-                action = Some(Action::Copy("password", self.password.clone()));
+                action = Some(Action::CopySecret("password", self.password.clone()));
             }
             ui.add(
-                field(&mut self.password)
+                field(self.password.expose_secret_mut())
                     .font(TextStyle::Monospace)
                     .password(!self.password_revealed),
             );
@@ -132,9 +133,9 @@ impl Entry {
         labels.row(ui, "otp:", |ui| match &otp {
             Some(Ok((code, _))) => {
                 if copy_button(ui, "otp", copied, "Copy OTP code") {
-                    action = Some(Action::Copy("otp", code.clone()));
+                    action = Some(Action::CopySecret("otp", code.clone()));
                 }
-                ui.add(field(&mut code.as_str()).font(TextStyle::Monospace));
+                ui.add(field(&mut code.expose_secret()).font(TextStyle::Monospace));
             }
             Some(Err(error_msg)) => {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -171,8 +172,11 @@ impl Entry {
                     let scroll_area = ScrollArea::both().max_height(height).auto_shrink(false);
                     scroll_area.show(ui, |ui| {
                         ui.add(
-                            Label::new(RichText::new(self.plaintext.trim_end()).monospace())
-                                .extend(),
+                            Label::new(
+                                RichText::new(self.plaintext.expose_secret().trim_end())
+                                    .monospace(),
+                            )
+                            .extend(),
                         );
                     });
                 });

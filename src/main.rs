@@ -7,6 +7,7 @@ mod generate_password;
 mod mouse_pointer;
 mod protocol;
 mod password_store;
+mod secret;
 mod gui;
 
 use config::Config;

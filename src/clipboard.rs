@@ -1,4 +1,5 @@
 use crate::Result;
+use crate::secret::Secret;
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -16,14 +17,22 @@ pub fn copy(text: &str) -> Result<()> {
         .stdout(Stdio::null())
         .process_group(0)
         .spawn()?;
-    keeper.stdin.take().unwrap().write_all(text.as_bytes())?;
+    keeper
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(text.as_bytes())?;
     Ok(())
 }
 
-fn read_stdin() -> Result<String> {
+pub fn copy_secret(text: &Secret) -> Result<()> {
+    copy(text.expose_secret())
+}
+
+fn read_stdin() -> Result<Secret> {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text)?;
-    Ok(text)
+    Ok(Secret::new(text))
 }
 
 #[cfg(target_os = "macos")]
@@ -32,7 +41,10 @@ pub fn keep() -> Result<()> {
     use objc2_app_kit::NSPasteboard;
 
     let mut clipboard = arboard::Clipboard::new()?;
-    clipboard.set().exclude_from_history().text(read_stdin()?)?;
+    clipboard
+        .set()
+        .exclude_from_history()
+        .text(read_stdin()?.expose_secret())?;
     let change_count = NSPasteboard::generalPasteboard().changeCount();
     std::thread::sleep(CLEAR_AFTER);
     if NSPasteboard::generalPasteboard().changeCount() == change_count {
@@ -51,8 +63,13 @@ pub fn keep() -> Result<()> {
     let (served_tx, served) = mpsc::channel();
     // `wait_until` doesn't wait on Wayland, so the deadline is kept here instead
     thread::spawn(move || {
-        let result = arboard::Clipboard::new()
-            .and_then(|mut clipboard| clipboard.set().exclude_from_history().wait().text(text));
+        let result = arboard::Clipboard::new().and_then(|mut clipboard| {
+            clipboard
+                .set()
+                .exclude_from_history()
+                .wait()
+                .text(text.expose_secret())
+        });
         let _ = served_tx.send(result);
     });
     match served.recv_timeout(CLEAR_AFTER) {

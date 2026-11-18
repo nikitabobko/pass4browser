@@ -1,3 +1,4 @@
+use crate::secret::Secret;
 use hmac::digest::KeyInit;
 use hmac::{Hmac, Mac};
 use sha1::Sha1;
@@ -5,8 +6,9 @@ use sha2::{Sha256, Sha512};
 
 /// Returns the current code and the Unix time at which it expires
 /// todo: try to find a library that can do that for me
-pub fn totp(uri: &str, now: u64) -> Result<(String, u64), String> {
+pub fn totp(uri: &Secret, now: u64) -> Result<(Secret, u64), String> {
     let rest = uri
+        .expose_secret()
         .trim()
         .strip_prefix("otpauth://")
         .ok_or("not an otpauth:// URI")?;
@@ -56,11 +58,11 @@ pub fn totp(uri: &str, now: u64) -> Result<(String, u64), String> {
 
     let offset = (hash[hash.len() - 1] & 0xf) as usize;
     let truncated = u32::from_be_bytes(hash[offset..offset + 4].try_into().unwrap()) & 0x7fff_ffff;
-    let code = format!(
+    let code = Secret::new(format!(
         "{:0width$}",
         truncated % 10u32.pow(digits),
         width = digits as usize
-    );
+    ));
     Ok((code, (now / period + 1) * period))
 }
 
@@ -88,7 +90,12 @@ fn base32_decode(input: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::totp;
+    use crate::secret::Secret;
+
+    fn totp(uri: &str, now: u64) -> Result<(String, u64), String> {
+        super::totp(&Secret::new(uri.into()), now)
+            .map(|(code, expires_at)| (code.expose_secret().into(), expires_at))
+    }
 
     // Test vectors from RFC 6238, Appendix B
     const SHA1_SECRET: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";

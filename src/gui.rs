@@ -6,6 +6,7 @@ mod suggester;
 use crate::config::Config;
 use crate::login_suggester::LoginSuggester;
 use crate::protocol::{self, FieldKind, Incoming, Outgoing, Page};
+use crate::secret::Secret;
 use crate::{Result, clipboard, mouse_pointer, password_store};
 use edit::EditForm;
 use eframe::egui::text::LayoutJob;
@@ -95,11 +96,11 @@ enum Event {
     Disconnected,
     Decrypted {
         decryption: u64,
-        result: std::result::Result<String, String>,
+        result: std::result::Result<Secret, String>,
     },
     Saved {
         path: String,
-        content: String,
+        content: Secret,
         result: std::result::Result<bool, String>,
     },
 }
@@ -136,6 +137,7 @@ pub enum Action {
     SetCopyOtp(bool),
     SetPath(PathSetting, String),
     Copy(&'static str, String),
+    CopySecret(&'static str, Secret),
     Edit,
     AddAccount,
     CancelEdit,
@@ -166,7 +168,7 @@ struct App {
     decryption: u64,
     last_fill: u64,
     pending_fill: Option<u64>,
-    pending_otp_copy: Option<String>,
+    pending_otp_copy: Option<Secret>,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
 }
@@ -252,13 +254,12 @@ impl App {
         let otp_copy = otp
             .clone()
             .filter(|_| self.config.automatically_copy_otp_on_autofill);
-        let non_empty = |value: &str| Some(value.to_string()).filter(|value| !value.is_empty());
         self.last_fill += 1;
         let fill = Outgoing::Fill {
             id: self.last_fill,
             origin: self.entry_origin.clone(),
-            login: non_empty(&entry.login),
-            password: non_empty(&entry.password),
+            login: Some(entry.login.clone()).filter(|login| !login.is_empty()),
+            password: Some(entry.password.clone()).filter(|password| !password.is_empty()),
             otp,
         };
         match send(&fill) {
@@ -318,10 +319,8 @@ impl App {
                     self.load_entries();
                 }
             }
-            Action::Copy(key, text) => match clipboard::copy(&text) {
-                Ok(()) => self.copied = Some((key, Instant::now())),
-                Err(e) => self.error = e.to_string(),
-            },
+            Action::Copy(key, text) => self.record_copy(key, clipboard::copy(&text)),
+            Action::CopySecret(key, text) => self.record_copy(key, clipboard::copy_secret(&text)),
             Action::Edit => {
                 if let View::Entry(entry) = std::mem::replace(&mut self.view, View::Entries) {
                     let form = EditForm::new(&entry);
@@ -343,6 +342,13 @@ impl App {
         }
     }
 
+    fn record_copy(&mut self, key: &'static str, result: Result<()>) {
+        match result {
+            Ok(()) => self.copied = Some((key, Instant::now())),
+            Err(e) => self.error = e.to_string(),
+        }
+    }
+
     fn save_edit(&mut self, ctx: &egui::Context) {
         let View::Edit(_, form) = &mut self.view else {
             return;
@@ -359,8 +365,8 @@ impl App {
         let old_path = form.original_path.clone();
         let path = form.path.trim().to_string();
         let mut content = form.content.clone();
-        if !content.is_empty() && !content.ends_with('\n') {
-            content.push('\n');
+        if !content.is_empty() && !content.expose_secret().ends_with('\n') {
+            content.expose_secret_mut().push('\n');
         }
         form.saving = true;
         let events = self.events_tx.clone();
@@ -427,7 +433,7 @@ impl App {
                     return;
                 }
                 if let Some(code) = otp_copy
-                    && let Err(e) = clipboard::copy(&code)
+                    && let Err(e) = clipboard::copy_secret(&code)
                 {
                     self.error = e.to_string();
                 }

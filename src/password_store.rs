@@ -1,4 +1,5 @@
 use crate::Result;
+use crate::secret::Secret;
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::io::Write;
@@ -77,7 +78,7 @@ fn entry_file(store: &Path, entry: &str) -> Result<PathBuf> {
     Ok(store.join(format!("{entry}.gpg")))
 }
 
-pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
+pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<Secret> {
     let file = entry_file(store, entry)?;
     if !file.is_file() {
         return Err(format!("no such entry: {entry}").into());
@@ -89,7 +90,9 @@ pub fn decrypt(gpg: &Path, store: &Path, entry: &str) -> Result<String> {
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().into());
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(Secret::new(
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    ))
 }
 
 /// Encrypts `plaintext` into `entry`, and removes `old_entry` if it's a different one.
@@ -99,7 +102,7 @@ pub fn save(
     store: &Path,
     old_entry: Option<&str>,
     entry: &str,
-    plaintext: &str,
+    plaintext: &Secret,
 ) -> Result<()> {
     let old_file = old_entry
         .filter(|old_entry| *old_entry != entry)
@@ -125,7 +128,11 @@ pub fn save(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()?;
-    child.stdin.take().unwrap().write_all(plaintext.as_bytes())?;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(plaintext.expose_secret().as_bytes())?;
     let output = child.wait_with_output()?;
     if !output.status.success() {
         let _ = fs::remove_file(&encrypted);
