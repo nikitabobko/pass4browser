@@ -31,17 +31,33 @@ if (!globalThis.pass4browser) {
     return inputsIn(element.shadowRoot, onShadowRoot)
   })
 
+  const isFillable = input => isVisible(input) && !input.disabled && !input.readOnly
+  const isLoginType = input => ['text', 'email', 'tel'].includes(input?.type)
+  const isPasswordType = input => input?.type === 'password'
+
   const findFields = (scope = document, onShadowRoot) => {
-    const inputs = inputsIn(scope, onShadowRoot)
-      .filter(input => isVisible(input) && !input.disabled && !input.readOnly)
-    const password = inputs.find(input => input.type === 'password')
+    const inputs = inputsIn(scope, onShadowRoot).filter(isFillable)
+    const password = inputs.find(isPasswordType)
     const otp = inputs.find(input =>
-      input.type !== 'password' && /one-time-code|otp|2fa|mfa|one.?time|verification|auth.?code/i.test(hint(input)))
-    const textInputs = inputs.filter(input => ['text', 'email', 'tel'].includes(input.type) && input !== otp)
+      !isPasswordType(input) && /one-time-code|otp|2fa|mfa|one.?time|verification|auth.?code/i.test(hint(input)))
+    const textInputs = inputs.filter(input => isLoginType(input) && input !== otp)
     const login = password
       ? inputs.slice(0, inputs.indexOf(password)).findLast(input => textInputs.includes(input))
       : textInputs.find(input => /user|login|email|account/i.test(hint(input)))
     return { login, password, otp }
+  }
+
+  const targetFields = (target, kinds) => {
+    if (kinds.length === 1) return { [kinds[0]]: target }
+    const inputs = inputsIn(target.form ?? document)
+      .filter(input => input === target || (isFillable(input) && (isLoginType(input) || isPasswordType(input))))
+    const index = inputs.indexOf(target)
+    if (isPasswordType(target)) {
+      const previous = inputs[index - 1]
+      return { login: isLoginType(previous) ? previous : undefined, password: target }
+    }
+    const next = index < 0 ? undefined : inputs[index + 1]
+    return { login: target, password: isPasswordType(next) ? next : undefined }
   }
 
   let anchor
@@ -78,11 +94,18 @@ if (!globalThis.pass4browser) {
       return detect(globalThis.browser?.menus?.getTargetElement(targetElementId) ?? focused)
     },
 
-    fill(origin, values) {
+    fill(origin, values, targetKinds) {
       if (location.origin !== origin) {
         return { ok: false, error_msg: `The page is now ${location.origin}, not ${origin}` }
       }
-      const fields = findFields(anchorElement()?.form ?? document)
+      const target = anchorElement()
+      if (targetKinds && !target) {
+        return { ok: false, error_msg: 'The field you right-clicked is no longer on the page' }
+      }
+      if (targetKinds && !['input', 'textarea'].includes(target.localName)) {
+        return { ok: false, error_msg: 'Only text fields can be filled' }
+      }
+      const fields = targetKinds ? targetFields(target, targetKinds) : findFields(target?.form ?? document)
       const filled = []
       for (const kind of Object.keys(fields)) {
         const input = fields[kind]

@@ -4,6 +4,13 @@ const ALL_URLS = { origins: ['<all_urls>'] }
 const FIELD_ICON_SCRIPT = 'field-icon'
 const FIELD_ICON_MENU = 'field-icon'
 const FILL_MENU = 'fill'
+const FILL_SUBMENUS = [
+  // Firefox treats `&` as an access key marker
+  { id: 'fill-all', title: `Fill login ${globalThis.browser ? '&&' : '&'} password`, kinds: ['login', 'password'] },
+  { id: 'fill-login', title: 'Fill login only', kinds: ['login'] },
+  { id: 'fill-password', title: 'Fill password only', kinds: ['password'] },
+  { id: 'fill-otp', title: 'Fill OTP only', kinds: ['otp'] },
+]
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
 const FRAME_PRIORITY = ['password', 'otp', 'login']
 
@@ -16,7 +23,10 @@ chrome.permissions.onRemoved.addListener(syncFieldIcon)
 
 async function setUp() {
   await chrome.contextMenus.removeAll()
-  chrome.contextMenus.create({ id: FILL_MENU, title: 'Fill from pass', contexts: ['editable'] })
+  chrome.contextMenus.create({ id: FILL_MENU, title: 'Fill from pass4browser', contexts: ['editable'] })
+  for (const { id, title } of FILL_SUBMENUS) {
+    chrome.contextMenus.create({ id, parentId: FILL_MENU, title, contexts: ['editable'] })
+  }
   chrome.contextMenus.create({
     id: FIELD_ICON_MENU,
     title: 'Show icon in login fields (requires additional permission)',
@@ -54,9 +64,10 @@ chrome.action.onClicked.addListener(async tab => {
 })
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === FILL_MENU) {
+  const fillMenu = FILL_SUBMENUS.find(menu => menu.id === info.menuItemId)
+  if (fillMenu) {
     detect(tab.id, info.frameId, info.targetElementId ?? null)
-      .then(({ frameId, result }) => startOrFocus(tab.id, frameId, result))
+      .then(({ frameId, result }) => startOrFocus(tab.id, frameId, result, fillMenu.kinds))
       .catch(error => showError(tab.id, error.message))
   } else if (info.menuItemId === FIELD_ICON_MENU) {
     // Called synchronously, because permissions.request needs the user gesture of the click
@@ -110,14 +121,15 @@ async function detectIn(target, targetElementId) {
   })
 }
 
-function startOrFocus(tabId, frameId, page) {
+function startOrFocus(tabId, frameId, page, targetKinds = null) {
   const existing = sessions.get(tabId)
   if (existing) {
     existing.frameId = frameId
+    existing.targetKinds = targetKinds
     existing.port.postMessage({ _msg: 'page', page, focus: true })
     return
   }
-  const session = { port: chrome.runtime.connectNative(HOST_NAME), frameId, ready: false }
+  const session = { port: chrome.runtime.connectNative(HOST_NAME), frameId, targetKinds, ready: false }
   sessions.set(tabId, session)
   session.port.onMessage.addListener(message => onHostMessage(tabId, session, message))
   session.port.onDisconnect.addListener(port => {
@@ -146,13 +158,13 @@ async function onHostMessage(tabId, session, message) {
       return
     case 'fill': {
       const { id, origin, login, password, otp } = message
-      const result = await fill(tabId, session.frameId, origin, { login, password, otp })
+      const result = await fill(tabId, session.frameId, origin, { login, password, otp }, session.targetKinds)
       if (sessions.get(tabId) === session) session.port.postMessage({ _msg: 'fill_result', id, ...result })
     }
   }
 }
 
-async function fill(tabId, frameId, origin, values) {
+async function fill(tabId, frameId, origin, values, targetKinds) {
   const target = { tabId, frameIds: [frameId] }
   try {
     await chrome.scripting.executeScript({ target, files: ['page.js'] })
@@ -162,8 +174,8 @@ async function fill(tabId, frameId, origin, values) {
   try {
     const [{ result }] = await chrome.scripting.executeScript({
       target,
-      func: (origin, values) => globalThis.pass4browser.fill(origin, values),
-      args: [origin, values],
+      func: (origin, values, targetKinds) => globalThis.pass4browser.fill(origin, values, targetKinds),
+      args: [origin, values, targetKinds],
     })
     return result
   } catch (error) {
