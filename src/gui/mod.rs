@@ -44,12 +44,10 @@ pub fn run(page: Page, config: Config) -> Result<()> {
             .with_title("pass4browser")
             .with_app_id("pass4browser")
             .with_inner_size(WINDOW_SIZE)
+            .with_icon(eframe::icon_data::from_png_bytes(include_bytes!(
+                "../../extension/icons/icon-128.png"
+            ))?)
             .with_window_level(egui::WindowLevel::AlwaysOnTop),
-        #[cfg(target_os = "macos")]
-        event_loop_builder: Some(Box::new(|builder| {
-            use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
-            builder.with_activation_policy(ActivationPolicy::Accessory);
-        })),
         ..Default::default()
     };
     eframe::run_native(
