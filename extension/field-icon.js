@@ -102,8 +102,9 @@ if (!globalThis.pass4browserFieldIcon) {
   }
 
   const rescan = () => {
-    const fields = globalThis.pass4browser.findFields(document, root => observer.observe(root, OBSERVER_OPTIONS))
-    const inputs = new Set(Object.values(fields).filter(Boolean))
+    const { fillableInputs, fieldsAmong, isPasswordType } = globalThis.pass4browser
+    const candidates = fillableInputs(document, root => observer.observe(root, OBSERVER_OPTIONS))
+    const inputs = new Set([...Object.values(fieldsAmong(candidates)).filter(Boolean), ...candidates.filter(isPasswordType)])
     for (const [input, button] of icons) {
       if (inputs.has(input)) continue
       button.remove()

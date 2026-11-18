@@ -35,8 +35,9 @@ if (!globalThis.pass4browser) {
   const isLoginType = input => ['text', 'email', 'tel'].includes(input?.type)
   const isPasswordType = input => input?.type === 'password'
 
-  const findFields = (scope = document, onShadowRoot) => {
-    const inputs = inputsIn(scope, onShadowRoot).filter(isFillable)
+  const fillableInputs = (scope, onShadowRoot) => inputsIn(scope, onShadowRoot).filter(isFillable)
+
+  const fieldsAmong = inputs => {
     const password = inputs.find(isPasswordType)
     const otp = inputs.find(input =>
       !isPasswordType(input) && /one-time-code|otp|2fa|mfa|one.?time|verification|auth.?code/i.test(hint(input)))
@@ -46,6 +47,8 @@ if (!globalThis.pass4browser) {
       : textInputs.find(input => /user|login|email|account/i.test(hint(input)))
     return { login, password, otp }
   }
+
+  const findFields = scope => fieldsAmong(fillableInputs(scope))
 
   const targetFields = (target, kinds) => {
     if (kinds.length === 1) return { [kinds[0]]: target }
@@ -59,6 +62,9 @@ if (!globalThis.pass4browser) {
     const next = index < 0 ? undefined : inputs[index + 1]
     return { login: target, password: isPasswordType(next) ? next : undefined }
   }
+
+  const withSiblingPasswords = password => [password, ...fillableInputs(password.form ?? document)
+    .filter(input => input !== password && isPasswordType(input))]
 
   let anchor
 
@@ -74,7 +80,8 @@ if (!globalThis.pass4browser) {
     return {
       origin: location.origin,
       fields: kinds,
-      anchor: kinds.find(kind => fields[kind] === element) ?? null,
+      anchor: kinds.find(kind => fields[kind] === element)
+        ?? (fields.password && isPasswordType(element) ? 'password' : null),
     }
   }
 
@@ -84,7 +91,9 @@ if (!globalThis.pass4browser) {
   }
 
   globalThis.pass4browser = {
-    findFields,
+    fillableInputs,
+    fieldsAmong,
+    isPasswordType,
     page,
     detect,
 
@@ -110,9 +119,12 @@ if (!globalThis.pass4browser) {
       for (const kind of Object.keys(fields)) {
         const input = fields[kind]
         if (!input || !values[kind]) continue
-        input.value = values[kind]
-        input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
-        input.dispatchEvent(new Event('change', { bubbles: true }))
+        const inputs = kind === 'password' && targetKinds?.length !== 1 ? withSiblingPasswords(input) : [input]
+        for (const input of inputs) {
+          input.value = values[kind]
+          input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
+          input.dispatchEvent(new Event('change', { bubbles: true }))
+        }
         filled.push(kind)
       }
       return { ok: true, filled }
