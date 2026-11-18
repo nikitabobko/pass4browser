@@ -1,32 +1,34 @@
 use super::{
     ACTIONS_GAP, Action, Labels, actions, cancel_button, cancel_pressed, command_pressed,
-    copy_button, field, icon_button, primary_button, reveal_button, right_aligned, submit_pressed,
+    copy_button, field, icon_button, primary_button, reveal_button, submit_pressed,
 };
 use crate::login_suggester::LoginSuggester;
 use crate::otp;
+use crate::protocol::{FieldKind, Page};
 use crate::secret::Secret;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
     Align, Frame, Key, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui,
 };
-use egui_material_icons::icons::{ICON_ARROW_DROP_DOWN, ICON_SETTINGS};
+use egui_material_icons::icons::ICON_SETTINGS;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MIN_RAW_HEIGHT: f32 = 80.0;
-const AUTOFILL: &str = "Autofill";
-const AUTOFILL_AND_COPY_OTP: &str = "Autofill & copy OTP";
+const AUTOFILL_PASSWORD: &str = "Autofill password";
+const FIELDS: [FieldKind; 3] = [FieldKind::Login, FieldKind::Password, FieldKind::Otp];
 
 pub struct Account {
     pub path: String,
     pub plaintext: Secret<String>,
     pub login: Secret<String>,
     pub password: Secret<String>,
+    /// The field that the autofill view of the account fills
+    pub field: FieldKind,
     /// Logins with the names of the suggesters that found them
     logins: Vec<(Secret<String>, String)>,
     otp_uri: Option<Secret<String>>,
     password_revealed: bool,
     raw_revealed: bool,
-    alternatives_open: bool,
 }
 
 impl Account {
@@ -61,6 +63,7 @@ impl Account {
             password: lines
                 .as_ref()
                 .map(|lines| lines.first().unwrap_or(&"").to_string()),
+            field: FieldKind::Login,
             logins,
             otp_uri: lines
                 .map(|lines| {
@@ -72,26 +75,56 @@ impl Account {
                 .transpose(),
             password_revealed: false,
             raw_revealed: false,
-            alternatives_open: false,
             path,
             plaintext,
         }
+    }
+
+    pub fn with_first_field(mut self, page: &Page) -> Account {
+        let on_page = FIELDS
+            .into_iter()
+            .filter(|field| page.fields.contains(field));
+        self.field = page
+            .anchor
+            .into_iter()
+            .chain(on_page)
+            .chain(FIELDS)
+            .find(|&field| self.has(field))
+            .unwrap_or(FieldKind::Login);
+        self
+    }
+
+    pub fn next_field(&self) -> Option<FieldKind> {
+        FIELDS
+            .into_iter()
+            .skip_while(|&field| field != self.field)
+            .skip(1)
+            .find(|&field| self.has(field))
+    }
+
+    fn has(&self, field: FieldKind) -> bool {
+        match field {
+            FieldKind::Login => !self.login.is_empty(),
+            FieldKind::Password => !self.password.is_empty(),
+            FieldKind::Otp => self.otp_uri.is_some(),
+        }
+    }
+
+    /// The value of `field` for autofill, `None` when there is nothing to fill
+    pub fn value(&self) -> Option<Secret<String>> {
+        match self.field {
+            FieldKind::Login => Some(self.login.clone()),
+            FieldKind::Password => Some(self.password.clone()),
+            FieldKind::Otp => self.otp(now().as_secs())?.ok().map(|(code, _)| code),
+        }
+        .filter(|value| !value.is_empty())
     }
 
     fn otp(&self, now: u64) -> Option<Result<(Secret<String>, u64), String>> {
         self.otp_uri.as_ref().map(|uri| otp::totp(uri, now))
     }
 
-    pub fn otp_code(&self) -> Option<Secret<String>> {
-        self.otp(now().as_secs())?.ok().map(|(code, _)| code)
-    }
-
-    pub fn show(
-        &mut self,
-        ui: &mut Ui,
-        copy_otp_on_autofill: bool,
-        copied: Option<&'static str>,
-    ) -> Option<Action> {
+    pub fn show(&mut self, ui: &mut Ui, copied: Option<&'static str>) -> Option<Action> {
         let mut action = if cancel_pressed(ui) {
             Some(Action::ShowAccountList)
         } else if command_pressed(ui, Key::E) {
@@ -99,27 +132,39 @@ impl Account {
         } else {
             submit_pressed(ui).then_some(Action::Autofill)
         };
-        let labels = Labels::new(ui, &["login:", "password:", "otp:", "raw:"]);
-        let now = now();
-        let otp = self.otp(now.as_secs());
-        if let Some(Ok((_, expires_at))) = &otp {
-            ui.ctx()
-                .request_repaint_after(Duration::from_secs(*expires_at).saturating_sub(now));
+        let (label, autofill) = match self.field {
+            FieldKind::Login => ("login:", "Autofill login"),
+            FieldKind::Password => ("password:", AUTOFILL_PASSWORD),
+            FieldKind::Otp => ("otp:", "Autofill OTP"),
+        };
+        let labels = Labels::new(ui, &[label, "raw:"]);
+        action = match self.field {
+            FieldKind::Login => self.show_login(ui, labels),
+            FieldKind::Password => self.show_password(ui, labels, copied),
+            FieldKind::Otp => self.show_otp(ui, labels, copied),
         }
+        .or(action);
+        self.show_raw(ui, labels);
+        actions(ui, |ui| {
+            if primary_button(ui, autofill, AUTOFILL_PASSWORD, "Enter").clicked() {
+                action = Some(Action::Autofill);
+            }
+            if cancel_button(ui).clicked() {
+                action = Some(Action::ShowAccountList);
+            }
+        });
+        action
+    }
 
+    fn show_login(&mut self, ui: &mut Ui, labels: Labels) -> Option<Action> {
+        let mut action = None;
         labels.row(ui, "login:", |ui| {
             if icon_button(ui, ICON_SETTINGS, "Configure the default login suggester").clicked() {
                 action = Some(Action::ConfigureSuggester);
             }
-            let toggle = ui.add_enabled_ui(!self.logins.is_empty(), |ui| {
-                icon_button(ui, ICON_ARROW_DROP_DOWN, "Other suggested logins")
-            });
-            if toggle.inner.clicked() {
-                self.alternatives_open = !self.alternatives_open;
-            }
             ui.add(field(self.login.expose_secret_mut()).font(TextStyle::Monospace));
         });
-        if !self.logins.is_empty() && (self.alternatives_open || self.login.is_empty()) {
+        if !self.logins.is_empty() {
             labels.indented(ui, |ui| {
                 for (login, suggester) in &self.logins {
                     if ui
@@ -127,12 +172,20 @@ impl Account {
                         .clicked()
                     {
                         self.login = login.clone();
-                        self.alternatives_open = false;
                     }
                 }
             });
         }
+        action
+    }
 
+    fn show_password(
+        &mut self,
+        ui: &mut Ui,
+        labels: Labels,
+        copied: Option<&'static str>,
+    ) -> Option<Action> {
+        let mut action = None;
         labels.row(ui, "password:", |ui| {
             if reveal_button(ui, self.password_revealed, "Reveal password") {
                 self.password_revealed = !self.password_revealed;
@@ -146,7 +199,22 @@ impl Account {
                     .password(!self.password_revealed),
             );
         });
+        action
+    }
 
+    fn show_otp(
+        &self,
+        ui: &mut Ui,
+        labels: Labels,
+        copied: Option<&'static str>,
+    ) -> Option<Action> {
+        let now = now();
+        let otp = self.otp(now.as_secs());
+        if let Some(Ok((_, expires_at))) = &otp {
+            ui.ctx()
+                .request_repaint_after(Duration::from_secs(*expires_at).saturating_sub(now));
+        }
+        let mut action = None;
         labels.row(ui, "otp:", |ui| match &otp {
             Some(Ok((code, _))) => {
                 if copy_button(ui, "otp", copied, "Copy OTP code") {
@@ -165,7 +233,10 @@ impl Account {
                 });
             }
         });
+        action
+    }
 
+    fn show_raw(&mut self, ui: &mut Ui, labels: Labels) {
         labels.row(ui, "raw:", |ui| {
             if reveal_button(ui, self.raw_revealed, "Reveal the decrypted file") {
                 self.raw_revealed = !self.raw_revealed;
@@ -179,7 +250,8 @@ impl Account {
         if self.raw_revealed {
             let frame = Frame::group(ui.style());
             let spacing = ui.spacing();
-            let below = 2.0 * (spacing.interact_size.y + spacing.item_spacing.y)
+            let below = spacing.interact_size.y
+                + spacing.item_spacing.y
                 + ACTIONS_GAP
                 + frame.total_margin().sum().y;
             let height = (ui.available_height() - below).max(MIN_RAW_HEIGHT);
@@ -199,32 +271,6 @@ impl Account {
                 });
             });
         }
-
-        right_aligned(ui, |ui| {
-            let mut copy_otp = copy_otp_on_autofill;
-            if ui
-                .checkbox(&mut copy_otp, "Copy OTP automatically (if presented)")
-                .changed()
-            {
-                action = Some(Action::SetCopyOtp(copy_otp));
-            }
-        });
-
-        actions(ui, |ui| {
-            let copies_otp = copy_otp_on_autofill && matches!(otp, Some(Ok(_)));
-            let label = if copies_otp {
-                AUTOFILL_AND_COPY_OTP
-            } else {
-                AUTOFILL
-            };
-            if primary_button(ui, label, AUTOFILL_AND_COPY_OTP, "Enter").clicked() {
-                action = Some(Action::Autofill);
-            }
-            if cancel_button(ui).clicked() {
-                action = Some(Action::ShowAccountList);
-            }
-        });
-        action
     }
 }
 

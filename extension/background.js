@@ -84,7 +84,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   } else if (message.pageChanged) {
     const session = sessions.get(tabId)
     if (session?.frameId === sender.frameId) {
-      session.port.postMessage({ _msg: 'page', page: message.pageChanged, focus: false })
+      postPage(session, message.pageChanged, false)
     }
   }
 })
@@ -100,7 +100,7 @@ chrome.tabs.onUpdated.addListener((tabId, { status }) => {
       if (sessions.get(tabId) !== session) return
       session.frameId = frameId
       session.targetKinds = null
-      session.port.postMessage({ _msg: 'page', page: result, focus: false })
+      postPage(session, result, false)
       return watch(tabId, frameId)
     })
     .catch(() => {
@@ -154,11 +154,18 @@ function startOrFocus(tabId, frameId, page, targetKinds = null) {
   if (existing) {
     existing.frameId = frameId
     existing.targetKinds = targetKinds
-    existing.port.postMessage({ _msg: 'page', page, focus: true })
+    existing.unfilledKinds = targetKinds
+    postPage(existing, page, true)
     watch(tabId, frameId).catch(() => {})
     return
   }
-  const session = { port: chrome.runtime.connectNative(HOST_NAME), frameId, targetKinds, ready: false }
+  const session = {
+    port: chrome.runtime.connectNative(HOST_NAME),
+    frameId,
+    targetKinds,
+    unfilledKinds: targetKinds,
+    ready: false,
+  }
   sessions.set(tabId, session)
   session.port.onMessage.addListener(message => onHostMessage(tabId, session, message))
   session.port.onDisconnect.addListener(port => {
@@ -167,8 +174,16 @@ function startOrFocus(tabId, frameId, page, targetKinds = null) {
     const reason = port.error?.message ?? chrome.runtime.lastError?.message ?? 'The native host exited.'
     showError(tabId, session.error ?? `${reason} ${INSTALL_HINT}`)
   })
-  session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page })
+  session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page: forHost(session, page) })
   watch(tabId, frameId).catch(() => {})
+}
+
+function forHost(session, page) {
+  return session.targetKinds ? { ...page, anchor: session.targetKinds[0] } : page
+}
+
+function postPage(session, page, focus) {
+  session.port.postMessage({ _msg: 'page', page: forHost(session, page), focus })
 }
 
 async function onHostMessage(tabId, session, message) {
@@ -190,7 +205,15 @@ async function onHostMessage(tabId, session, message) {
       const { id, origin, login, password, otp } = message
       const result = await fill(tabId, session.frameId, origin, { login, password, otp }, session.targetKinds)
       if (sessions.get(tabId) !== session) return
-      if (result.ok && result.filled.length) session.targetKinds = null
+      if (result.ok && result.filled.length) {
+        session.targetKinds = null
+        session.unfilledKinds = session.unfilledKinds?.filter(kind => !result.filled.includes(kind)) ?? null
+        if (session.unfilledKinds?.length === 0) {
+          session.port.disconnect()
+          sessions.delete(tabId)
+          return
+        }
+      }
       session.port.postMessage({ _msg: 'fill_result', id, ...result })
     }
   }

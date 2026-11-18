@@ -30,7 +30,8 @@ use suggester::SuggesterForm;
 const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
 const POINTER_GAP: f32 = 12.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
-const PASSWORD_PAGE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const AFTER_LOGIN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const AFTER_PASSWORD_TIMEOUT: Duration = Duration::from_secs(30);
 const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
 const ACTIONS_GAP: f32 = 4.0;
@@ -66,7 +67,7 @@ pub fn run(page: Page, config: Config) -> Result<()> {
     });
     loop {
         app.placed = false;
-        app.awaiting_password_page = false;
+        app.reopen_on = None;
         eframe::run_native_ext(
             "pass4browser",
             options.clone(),
@@ -78,7 +79,7 @@ pub fn run(page: Page, config: Config) -> Result<()> {
                 Ok(Box::new(Window(&mut app)))
             }),
         )?;
-        if !(app.awaiting_password_page && app.wait_for_reopen()) {
+        if !app.wait_for_reopen() {
             return Ok(());
         }
     }
@@ -147,7 +148,6 @@ pub enum Action {
     ConfigureSuggester,
     SaveSuggester(LoginSuggester),
     CancelSuggester,
-    SetCopyOtp(bool),
     SetPath(PathSetting, String),
     CopyNonSecret(&'static str, String),
     CopySecret(&'static str, Secret<String>),
@@ -161,7 +161,7 @@ pub enum Action {
 enum View {
     AccountList,
     Decrypting(String),
-    Account(Account),
+    Autofill(Account),
     Suggester(Account, SuggesterForm),
     /// The entry to return to on Cancel, `None` when adding an account
     Edit(Option<Account>, EditForm),
@@ -180,11 +180,11 @@ struct App {
     notice: String,
     decryption: u64,
     last_fill: u64,
-    pending_fill: Option<u64>,
-    pending_otp_copy: Option<Secret<String>>,
+    pending_fill: Option<(u64, FieldKind)>,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
-    awaiting_password_page: bool,
+    /// The field that brings the window back after it closes, and how long to wait for it
+    reopen_on: Option<(FieldKind, Duration)>,
 }
 
 impl App {
@@ -203,10 +203,9 @@ impl App {
             decryption: 0,
             last_fill: 0,
             pending_fill: None,
-            pending_otp_copy: None,
             copied: None,
             placed: false,
-            awaiting_password_page: false,
+            reopen_on: None,
         };
         app.load_entries();
         app
@@ -262,26 +261,25 @@ impl App {
     }
 
     fn autofill(&mut self) {
-        let View::Account(account) = &self.view else {
+        let View::Autofill(account) = &self.view else {
             return;
         };
-        let otp = account.otp_code();
-        let otp_copy = otp
-            .clone()
-            .filter(|_| self.config.automatically_copy_otp_on_autofill);
+        let field = account.field;
+        let Some(value) = account.value() else {
+            self.error = format!("The account has no {}", field_name(field));
+            return;
+        };
+        let only = |kind| (field == kind).then(|| value.clone());
         self.last_fill += 1;
         let fill = Outgoing::Fill {
             id: self.last_fill,
             origin: self.fill_origin.clone(),
-            login: Some(account.login.clone()).filter(|login| !login.is_empty()),
-            password: Some(account.password.clone()).filter(|password| !password.is_empty()),
-            otp,
+            login: only(FieldKind::Login),
+            password: only(FieldKind::Password),
+            otp: only(FieldKind::Otp),
         };
         match send(&fill) {
-            Ok(()) => {
-                self.pending_fill = Some(self.last_fill);
-                self.pending_otp_copy = otp_copy;
-            }
+            Ok(()) => self.pending_fill = Some((self.last_fill, field)),
             Err(e) => self.error = e.to_string(),
         }
     }
@@ -294,7 +292,8 @@ impl App {
             Action::ShowAccountList => self.show_account_list(),
             Action::Autofill => self.autofill(),
             Action::ConfigureSuggester => {
-                if let View::Account(account) = std::mem::replace(&mut self.view, View::AccountList)
+                if let View::Autofill(account) =
+                    std::mem::replace(&mut self.view, View::AccountList)
                 {
                     let form = SuggesterForm::new(&self.config.default_login_suggester);
                     self.view = View::Suggester(account, form);
@@ -304,7 +303,7 @@ impl App {
                 if let View::Suggester(account, _) =
                     std::mem::replace(&mut self.view, View::AccountList)
                 {
-                    self.view = View::Account(account);
+                    self.view = View::Autofill(account);
                 }
             }
             Action::SaveSuggester(suggester) => {
@@ -313,17 +312,15 @@ impl App {
                 if let View::Suggester(account, _) =
                     std::mem::replace(&mut self.view, View::AccountList)
                 {
-                    let account = Account::new(
+                    let field = account.field;
+                    let mut account = Account::new(
                         account.path,
                         account.plaintext,
                         &self.config.default_login_suggester,
                     );
-                    self.view = View::Account(account);
+                    account.field = field;
+                    self.view = View::Autofill(account);
                 }
-            }
-            Action::SetCopyOtp(copy) => {
-                self.config.automatically_copy_otp_on_autofill = copy;
-                self.save_config();
             }
             Action::SetPath(setting, value) => {
                 let value = (!value.is_empty()).then(|| value.into());
@@ -343,7 +340,8 @@ impl App {
             }
             Action::CopySecret(key, text) => self.record_copy(key, clipboard::copy_secret(&text)),
             Action::Edit => {
-                if let View::Account(account) = std::mem::replace(&mut self.view, View::AccountList)
+                if let View::Autofill(account) =
+                    std::mem::replace(&mut self.view, View::AccountList)
                 {
                     let form = EditForm::new(&account);
                     self.view = View::Edit(Some(account), form);
@@ -355,7 +353,7 @@ impl App {
                 self.view = View::Edit(None, form);
             }
             Action::CancelEdit => match std::mem::replace(&mut self.view, View::AccountList) {
-                View::Edit(Some(account), _) => self.view = View::Account(account),
+                View::Edit(Some(account), _) => self.view = View::Autofill(account),
                 View::Edit(None, _) => self.show_account_list(),
                 view => self.view = view,
             },
@@ -437,17 +435,12 @@ impl App {
         }
     }
 
-    fn has_password_field(&self) -> bool {
-        self.page.fields.contains(&FieldKind::Password)
-    }
-
-    fn account_has_password(&self) -> bool {
-        matches!(&self.view, View::Account(account) if !account.password.is_empty())
-    }
-
     fn wait_for_reopen(&mut self) -> bool {
-        let deadline = Instant::now() + PASSWORD_PAGE_TIMEOUT;
-        while !self.has_password_field() {
+        let Some((field, timeout)) = self.reopen_on else {
+            return false;
+        };
+        let deadline = Instant::now() + timeout;
+        while !self.page.fields.contains(&field) {
             match self
                 .events
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()))
@@ -470,7 +463,7 @@ impl App {
     }
 
     fn close(&mut self, ctx: &egui::Context) {
-        self.awaiting_password_page = false;
+        self.reopen_on = None;
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
 
@@ -488,31 +481,37 @@ impl App {
                 filled,
                 error_msg,
             }) => {
-                if self.pending_fill != Some(id) {
+                let Some((pending, field)) = self.pending_fill else {
+                    return;
+                };
+                if pending != id {
                     return;
                 }
                 self.pending_fill = None;
-                let otp_copy = self.pending_otp_copy.take();
                 if !ok {
                     self.error = error_msg;
                     return;
                 }
-                if let Some(code) = otp_copy
-                    && let Err(e) = clipboard::copy_secret(&code)
-                {
-                    self.error = e.to_string();
-                }
                 if filled.is_empty() {
-                    self.error = "No login fields found on this page".into();
-                } else if filled == [FieldKind::Login]
-                    && self.account_has_password()
-                    && !self.has_password_field()
-                {
-                    self.notice = "Filled the login".into();
-                    self.awaiting_password_page = true;
+                    self.error = format!("No {} field found on this page", field_name(field));
+                    return;
+                }
+                let View::Autofill(account) = &mut self.view else {
+                    return self.close(ctx);
+                };
+                let Some(next) = account.next_field() else {
+                    return self.close(ctx);
+                };
+                account.field = next;
+                self.notice = format!("Filled the {}", field_name(field));
+                if !self.page.fields.contains(&next) {
+                    let timeout = if field == FieldKind::Password {
+                        AFTER_PASSWORD_TIMEOUT
+                    } else {
+                        AFTER_LOGIN_TIMEOUT
+                    };
+                    self.reopen_on = Some((next, timeout));
                     ctx.send_viewport_cmd(ViewportCommand::Close);
-                } else {
-                    self.close(ctx);
                 }
             }
             Event::Message(Incoming::Start { .. }) => {
@@ -530,11 +529,9 @@ impl App {
                 };
                 match result {
                     Ok(plaintext) => {
-                        self.view = View::Account(Account::new(
-                            path,
-                            plaintext,
-                            &self.config.default_login_suggester,
-                        ));
+                        let account =
+                            Account::new(path, plaintext, &self.config.default_login_suggester);
+                        self.view = View::Autofill(account.with_first_field(&self.page));
                     }
                     Err(e) => {
                         self.error = e;
@@ -547,14 +544,18 @@ impl App {
                 content,
                 result,
             } => {
-                let View::Edit(_, form) = &mut self.view else {
+                let View::Edit(edited, form) = &mut self.view else {
                     return;
                 };
                 match result {
                     Ok(committed) => {
-                        let account =
+                        let mut account =
                             Account::new(path, content, &self.config.default_login_suggester);
-                        self.view = View::Account(account);
+                        match edited {
+                            Some(edited) => account.field = edited.field,
+                            None => account = account.with_first_field(&self.page),
+                        }
+                        self.view = View::Autofill(account);
                         self.load_entries();
                         self.notice = if committed {
                             "Saved and committed".into()
@@ -634,7 +635,7 @@ impl eframe::App for App {
         let copied = self.copied(&ctx);
         let action = CentralPanel::default()
             .show(ui, |ui| {
-                let editable = matches!(self.view, View::Account(_));
+                let editable = matches!(self.view, View::Autofill(_));
                 let edit = ui
                     .horizontal(|ui| {
                         ui.set_min_height(ui.spacing().interact_size.y);
@@ -655,9 +656,7 @@ impl eframe::App for App {
                 match &mut self.view {
                     View::AccountList => self.account_list.show(ui, &self.paths, copied),
                     View::Decrypting(path) => decrypting(ui, path),
-                    View::Account(account) => {
-                        account.show(ui, self.config.automatically_copy_otp_on_autofill, copied)
-                    }
+                    View::Autofill(account) => account.show(ui, copied),
                     View::Suggester(_, form) => form.show(ui),
                     View::Edit(_, form) => form.show(ui, &self.paths),
                 }
@@ -667,6 +666,14 @@ impl eframe::App for App {
         if let Some(action) = action {
             self.apply(action, &ctx);
         }
+    }
+}
+
+fn field_name(field: FieldKind) -> &'static str {
+    match field {
+        FieldKind::Login => "login",
+        FieldKind::Password => "password",
+        FieldKind::Otp => "OTP",
     }
 }
 
