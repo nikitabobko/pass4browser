@@ -19,10 +19,10 @@ const AUTOFILL_AND_COPY_OTP: &str = "Autofill & copy OTP";
 pub struct Entry {
     pub path: String,
     pub plaintext: Secret<String>,
-    pub login: String,
+    pub login: Secret<String>,
     pub password: Secret<String>,
     /// Logins with the names of the suggesters that found them
-    logins: Vec<(String, String)>,
+    logins: Vec<(Secret<String>, String)>,
     otp_uri: Option<Secret<String>>,
     password_revealed: bool,
     raw_revealed: bool,
@@ -39,13 +39,15 @@ impl Entry {
             .as_ref()
             .map(|plaintext| plaintext.lines().collect::<Vec<_>>());
         let login = default_suggester.suggest(&path, &lines);
-        let mut logins: Vec<(String, String)> = login
+        let mut logins: Vec<(Secret<String>, String)> = login
             .iter()
             .map(|login| (login.clone(), "default".into()))
             .collect();
         for suggester in LoginSuggester::builtins() {
             if let Some(alternative) = suggester.suggest(&path, &lines)
-                && !logins.iter().any(|(login, _)| *login == alternative)
+                && !logins
+                    .iter()
+                    .any(|(login, _)| login.expose_secret() == alternative.expose_secret())
             {
                 let name = serde_json::to_value(&suggester).unwrap()["_type"]
                     .as_str()
@@ -115,12 +117,15 @@ impl Entry {
             if toggle.inner.clicked() {
                 self.alternatives_open = !self.alternatives_open;
             }
-            ui.add(field(&mut self.login).font(TextStyle::Monospace));
+            ui.add(field(self.login.expose_secret_mut()).font(TextStyle::Monospace));
         });
         if !self.logins.is_empty() && (self.alternatives_open || self.login.is_empty()) {
             labels.indented(ui, |ui| {
                 for (login, suggester) in &self.logins {
-                    if ui.button(alternative_text(ui, login, suggester)).clicked() {
+                    if ui
+                        .button(alternative_text(ui, login.expose_secret(), suggester))
+                        .clicked()
+                    {
                         self.login = login.clone();
                         self.alternatives_open = false;
                     }

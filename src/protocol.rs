@@ -63,7 +63,8 @@ pub enum Outgoing {
     Fill {
         id: u64,
         origin: String,
-        login: Option<String>,
+        #[serde(serialize_with = "expose_secret")]
+        login: Option<Secret<String>>,
         #[serde(serialize_with = "expose_secret")]
         password: Option<Secret<String>>,
         #[serde(serialize_with = "expose_secret")]
@@ -225,7 +226,7 @@ mod tests {
         let fill = Outgoing::Fill {
             id: 1,
             origin: "https://example.org".into(),
-            login: Some("john".into()),
+            login: Some(Secret::new("john".into())),
             password: Some(Secret::new("hunter2".into())),
             otp: None,
         };

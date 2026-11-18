@@ -57,49 +57,56 @@ impl LoginSuggester {
     }
 
     /// `lines` are the lines of the decrypted file, the password line included
-    pub fn suggest(&self, entry: &str, lines: &Secret<Vec<&str>>) -> Option<String> {
-        let mut components = entry.rsplit('/');
-        let (found, fallback_login) = match self {
-            Self::FileName => (components.next(), ""),
-            Self::ParentDirName { fallback_login } => (components.nth(1), fallback_login.as_str()),
-            Self::FieldByKey {
-                keys,
-                fallback_login,
-            } => {
-                let fields: Vec<_> = lines
-                    .expose_secret()
-                    .iter()
-                    .skip(1)
-                    .filter_map(|line| line.split_once(':'))
-                    .collect();
-                let found = keys.iter().find_map(|key| {
-                    fields
-                        .iter()
-                        .find(|(field_key, _)| field_key.trim().eq_ignore_ascii_case(key))
-                        .map(|(_, value)| *value)
-                });
-                (found, fallback_login.as_str())
-            }
-            Self::SecondLine {
-                format,
-                fallback_login,
-            } => {
-                let line = lines
-                    .expose_secret()
-                    .get(1)
-                    .copied()
-                    .filter(|line| !line.starts_with("otpauth://"));
-                let found = line.map(|line| match format {
-                    LineFormat::Verbatim => line,
-                    LineFormat::KeyValue => line.split_once(':').map_or(line, |(_, value)| value),
-                });
-                (found, fallback_login.as_str())
-            }
-        };
-        [found.unwrap_or_default().trim(), fallback_login]
-            .into_iter()
-            .find(|login| !login.is_empty())
-            .map(String::from)
+    pub fn suggest(&self, entry: &str, lines: &Secret<Vec<&str>>) -> Option<Secret<String>> {
+        lines
+            .as_ref()
+            .map(|lines| {
+                let mut components = entry.rsplit('/');
+                let (found, fallback_login) = match self {
+                    Self::FileName => (components.next(), ""),
+                    Self::ParentDirName { fallback_login } => {
+                        (components.nth(1), fallback_login.as_str())
+                    }
+                    Self::FieldByKey {
+                        keys,
+                        fallback_login,
+                    } => {
+                        let fields: Vec<_> = lines
+                            .iter()
+                            .skip(1)
+                            .filter_map(|line| line.split_once(':'))
+                            .collect();
+                        let found = keys.iter().find_map(|key| {
+                            fields
+                                .iter()
+                                .find(|(field_key, _)| field_key.trim().eq_ignore_ascii_case(key))
+                                .map(|(_, value)| *value)
+                        });
+                        (found, fallback_login.as_str())
+                    }
+                    Self::SecondLine {
+                        format,
+                        fallback_login,
+                    } => {
+                        let line = lines
+                            .get(1)
+                            .copied()
+                            .filter(|line| !line.starts_with("otpauth://"));
+                        let found = line.map(|line| match format {
+                            LineFormat::Verbatim => line,
+                            LineFormat::KeyValue => {
+                                line.split_once(':').map_or(line, |(_, value)| value)
+                            }
+                        });
+                        (found, fallback_login.as_str())
+                    }
+                };
+                [found.unwrap_or_default().trim(), fallback_login]
+                    .into_iter()
+                    .find(|login| !login.is_empty())
+                    .map(String::from)
+            })
+            .transpose()
     }
 }
 
@@ -114,6 +121,13 @@ mod tests {
         "email: other@doe.org",
     ];
 
+    impl LoginSuggester {
+        fn suggest_exposed(&self, entry: &str, lines: &Secret<Vec<&str>>) -> Option<String> {
+            self.suggest(entry, lines)
+                .map(|login| login.expose_secret().clone())
+        }
+    }
+
     fn lines() -> Secret<Vec<&'static str>> {
         Secret::new(LINES.to_vec())
     }
@@ -125,11 +139,11 @@ mod tests {
     #[test]
     fn file_name() {
         assert_eq!(
-            LoginSuggester::FileName.suggest("work/example.org/john", &Secret::default()),
+            LoginSuggester::FileName.suggest_exposed("work/example.org/john", &Secret::default()),
             Some("john".into())
         );
         assert_eq!(
-            LoginSuggester::FileName.suggest("john", &Secret::default()),
+            LoginSuggester::FileName.suggest_exposed("john", &Secret::default()),
             Some("john".into())
         );
     }
@@ -140,17 +154,20 @@ mod tests {
             fallback_login: fallback(),
         };
         assert_eq!(
-            suggester.suggest("example.org/john/password", &Secret::default()),
+            suggester.suggest_exposed("example.org/john/password", &Secret::default()),
             Some("john".into())
         );
         assert_eq!(
-            suggester.suggest("password", &Secret::default()),
+            suggester.suggest_exposed("password", &Secret::default()),
             Some(fallback())
         );
         let suggester = LoginSuggester::ParentDirName {
             fallback_login: String::new(),
         };
-        assert_eq!(suggester.suggest("password", &Secret::default()), None);
+        assert_eq!(
+            suggester.suggest_exposed("password", &Secret::default()),
+            None
+        );
     }
 
     #[test]
@@ -160,19 +177,19 @@ mod tests {
             fallback_login: fallback(),
         };
         assert_eq!(
-            suggester(&["login", "user"]).suggest("e", &lines()),
+            suggester(&["login", "user"]).suggest_exposed("e", &lines()),
             Some("john@doe.org".into())
         );
         assert_eq!(
-            suggester(&["email", "user"]).suggest("e", &lines()),
+            suggester(&["email", "user"]).suggest_exposed("e", &lines()),
             Some("other@doe.org".into())
         );
         assert_eq!(
-            suggester(&["login"]).suggest("e", &lines()),
+            suggester(&["login"]).suggest_exposed("e", &lines()),
             Some(fallback())
         );
         assert_eq!(
-            suggester(&["hunter2"]).suggest("e", &Secret::new(vec!["hunter2: x"])),
+            suggester(&["hunter2"]).suggest_exposed("e", &Secret::new(vec!["hunter2: x"])),
             Some(fallback())
         );
     }
@@ -184,23 +201,24 @@ mod tests {
             fallback_login: fallback(),
         };
         assert_eq!(
-            suggester(LineFormat::Verbatim).suggest("e", &lines()),
+            suggester(LineFormat::Verbatim).suggest_exposed("e", &lines()),
             Some("url: https://example.org".into())
         );
         assert_eq!(
-            suggester(LineFormat::KeyValue).suggest("e", &lines()),
+            suggester(LineFormat::KeyValue).suggest_exposed("e", &lines()),
             Some("https://example.org".into())
         );
         assert_eq!(
-            suggester(LineFormat::KeyValue).suggest("e", &Secret::new(vec!["hunter2", "john"])),
+            suggester(LineFormat::KeyValue)
+                .suggest_exposed("e", &Secret::new(vec!["hunter2", "john"])),
             Some("john".into())
         );
         assert_eq!(
-            suggester(LineFormat::Verbatim).suggest("e", &Secret::new(vec!["hunter2"])),
+            suggester(LineFormat::Verbatim).suggest_exposed("e", &Secret::new(vec!["hunter2"])),
             Some(fallback())
         );
         assert_eq!(
-            suggester(LineFormat::Verbatim).suggest(
+            suggester(LineFormat::Verbatim).suggest_exposed(
                 "e",
                 &Secret::new(vec!["hunter2", "otpauth://totp/x?secret=A"])
             ),
