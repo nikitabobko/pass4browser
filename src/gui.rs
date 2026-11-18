@@ -33,9 +33,9 @@ const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
 const ACTIONS_GAP: f32 = 4.0;
 const ICON_PNG: &[u8] = if cfg!(target_os = "macos") {
-    include_bytes!("macos-icon.png")
+    include_bytes!("gui/macos-icon.png")
 } else {
-    include_bytes!("../../extension/icons/icon-128.png")
+    include_bytes!("../extension/icons/icon-128.png")
 };
 const COMMAND_KEY: &str = if cfg!(target_os = "macos") {
     "Cmd"
