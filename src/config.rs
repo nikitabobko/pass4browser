@@ -8,8 +8,8 @@ const VERSION: u32 = 1;
 
 const HEADER: &str = "\
 // The config is managed by pass4browser binary.
-// Avoid editing by hand if possible.
-// Do not add your own comments.
+// Editing by hand is possible, but be careful.
+// Do not add your own comments - they won't be preserved.
 ";
 
 #[derive(Serialize, Deserialize)]
