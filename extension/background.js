@@ -13,8 +13,11 @@ const FILL_SUBMENUS = [
 ]
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
 const FRAME_PRIORITY = ['password', 'otp', 'login']
+const SPINNER_FRAMES = 12
+const SPINNER_FRAME_MS = 80
 
 const sessions = new Map()
+let spinnerFrames
 
 chrome.runtime.onInstalled.addListener(setUp)
 chrome.runtime.onStartup.addListener(setUp)
@@ -105,14 +108,13 @@ chrome.tabs.onUpdated.addListener((tabId, { status }) => {
     })
     .catch(() => {
       if (sessions.get(tabId) !== session) return
-      session.port.disconnect()
-      sessions.delete(tabId)
+      endSession(tabId, session)
     })
 })
 
 chrome.tabs.onRemoved.addListener(tabId => {
-  sessions.get(tabId)?.port.disconnect()
-  sessions.delete(tabId)
+  const session = sessions.get(tabId)
+  if (session) endSession(tabId, session)
 })
 
 async function detect(tabId, frameId, targetElementId) {
@@ -169,13 +171,57 @@ function startOrFocus(tabId, frameId, page, targetKinds = null) {
   sessions.set(tabId, session)
   session.port.onMessage.addListener(message => onHostMessage(tabId, session, message))
   session.port.onDisconnect.addListener(port => {
-    if (sessions.get(tabId) === session) sessions.delete(tabId)
+    endSession(tabId, session)
     if (session.ready) return
     const reason = port.error?.message ?? chrome.runtime.lastError?.message ?? 'The native host exited.'
     showError(tabId, session.error ?? `${reason} ${INSTALL_HINT}`)
   })
   session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page: forHost(session, page) })
   watch(tabId, frameId).catch(() => {})
+  startSpinner(tabId, session)
+}
+
+function endSession(tabId, session) {
+  session.port.disconnect()
+  if (sessions.get(tabId) === session) sessions.delete(tabId)
+  clearInterval(session.spinner)
+  chrome.action.setIcon({ tabId, path: chrome.runtime.getManifest().action.default_icon }).catch(() => {})
+}
+
+async function startSpinner(tabId, session) {
+  spinnerFrames ??= drawSpinnerFrames()
+  const frames = await spinnerFrames
+  if (sessions.get(tabId) !== session) return
+  let frame = 0
+  session.spinner = setInterval(() => {
+    chrome.action.setIcon({ tabId, imageData: frames[frame++ % frames.length] }).catch(() => {})
+  }, SPINNER_FRAME_MS)
+}
+
+async function drawSpinnerFrames() {
+  const icons = await Promise.all(Object.entries(chrome.runtime.getManifest().action.default_icon).map(async ([size, path]) => {
+    const response = await fetch(chrome.runtime.getURL(path))
+    return [Number(size), await createImageBitmap(await response.blob())]
+  }))
+  return Array.from({ length: SPINNER_FRAMES }, (_, frame) => {
+    const start = 2 * Math.PI * frame / SPINNER_FRAMES
+    return Object.fromEntries(icons.map(([size, icon]) => {
+      const context = new OffscreenCanvas(size, size).getContext('2d')
+      context.drawImage(icon, 0, 0, size, size)
+      context.scale(size / 32, size / 32)
+      context.beginPath()
+      context.arc(23, 23, 9, 0, 2 * Math.PI)
+      context.fillStyle = '#1f2937'
+      context.fill()
+      context.beginPath()
+      context.arc(23, 23, 5.5, start, start + 1.5 * Math.PI)
+      context.strokeStyle = '#fbbf24'
+      context.lineWidth = 3
+      context.lineCap = 'round'
+      context.stroke()
+      return [size, context.getImageData(0, 0, size, size)]
+    }))
+  })
 }
 
 function forHost(session, page) {
@@ -190,8 +236,7 @@ async function onHostMessage(tabId, session, message) {
   switch (message._msg) {
     case 'ready':
       if (message.v !== PROTOCOL_VERSION) {
-        session.port.disconnect()
-        sessions.delete(tabId)
+        endSession(tabId, session)
         showError(tabId, `The native host speaks protocol version ${message.v}, the extension speaks ${PROTOCOL_VERSION}`)
         return
       }
@@ -209,8 +254,7 @@ async function onHostMessage(tabId, session, message) {
         session.targetKinds = null
         session.unfilledKinds = session.unfilledKinds?.filter(kind => !result.filled.includes(kind)) ?? null
         if (session.unfilledKinds?.length === 0) {
-          session.port.disconnect()
-          sessions.delete(tabId)
+          endSession(tabId, session)
           return
         }
       }
