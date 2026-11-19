@@ -17,13 +17,19 @@ pub fn list(store: &Path, hostname: &str) -> Result<(Vec<String>, String)> {
     Ok((entries, domain(hostname, best)))
 }
 
-/// The suffix of `hostname` with `labels` labels, or the whole `hostname` if `labels` is 0.
+/// The suffix of `hostname` with `labels` labels, or the whole `hostname` if `labels` is 0,
+/// without the `www.` prefix.
 fn domain(hostname: &str, labels: usize) -> String {
-    if labels == 0 {
-        return hostname.to_string();
+    let domain = if labels == 0 {
+        hostname.to_string()
+    } else {
+        let all: Vec<&str> = hostname.split('.').collect();
+        all[all.len() - labels..].join(".")
+    };
+    match domain.strip_prefix("www.") {
+        Some(rest) => rest.to_string(),
+        None => domain,
     }
-    let all: Vec<&str> = hostname.split('.').collect();
-    all[all.len() - labels..].join(".")
 }
 
 fn walk(
@@ -222,6 +228,9 @@ mod tests {
         assert_eq!(domain("accounts.example.org", 3), "accounts.example.org");
         assert_eq!(domain("accounts.example.org", 0), "accounts.example.org");
         assert_eq!(domain("", 0), "");
+        assert_eq!(domain("www.example.org", 0), "example.org");
+        assert_eq!(domain("www.example.org", 3), "example.org");
+        assert_eq!(domain("www.example.org", 2), "example.org");
     }
 
     #[test]
