@@ -46,7 +46,7 @@ impl Config {
         };
         let json = text
             .lines()
-            .skip_while(|line| line.starts_with("//"))
+            .filter(|line| !line.trim_start().starts_with("//"))
             .collect::<Vec<_>>()
             .join("\n");
         let Ok(config) = serde_json::from_str::<Config>(&json) else {
