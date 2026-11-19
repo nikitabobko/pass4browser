@@ -30,8 +30,7 @@ use suggester::SuggesterForm;
 const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
 const POINTER_GAP: f32 = 12.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
-const AFTER_LOGIN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
-const AFTER_PASSWORD_TIMEOUT: Duration = Duration::from_secs(30);
+const REOPEN_TIMEOUT: Duration = Duration::from_secs(30);
 const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
 const ACTIONS_GAP: f32 = 4.0;
@@ -82,6 +81,7 @@ pub fn run(page: Page, config: Result<Config>) -> Result<()> {
         if !app.wait_for_reopen() {
             return Ok(());
         }
+        send(&Outgoing::Reopened)?;
     }
 }
 
@@ -185,8 +185,8 @@ struct App {
     pending_fill: Option<(u64, FieldKind)>,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
-    /// The field that brings the window back after it closes, and how long to wait for it
-    reopen_on: Option<(FieldKind, Duration)>,
+    /// The field that brings the window back after it closes
+    reopen_on: Option<FieldKind>,
 }
 
 impl App {
@@ -462,10 +462,17 @@ impl App {
     }
 
     fn wait_for_reopen(&mut self) -> bool {
-        let Some((field, timeout)) = self.reopen_on else {
+        let Some(field) = self.reopen_on else {
             return false;
         };
-        let deadline = Instant::now() + timeout;
+        let deadline = Instant::now() + REOPEN_TIMEOUT;
+        if send(&Outgoing::Waiting {
+            seconds: REOPEN_TIMEOUT.as_secs(),
+        })
+        .is_err()
+        {
+            return false;
+        }
         while !self.page.fields.contains(&field) {
             match self
                 .events
@@ -533,12 +540,7 @@ impl App {
                 account.field = next;
                 self.notice = format!("Filled the {}", field_name(field));
                 if !self.page.fields.contains(&next) {
-                    let timeout = if field == FieldKind::Password {
-                        AFTER_PASSWORD_TIMEOUT
-                    } else {
-                        AFTER_LOGIN_TIMEOUT
-                    };
-                    self.reopen_on = Some((next, timeout));
+                    self.reopen_on = Some(next);
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
             }

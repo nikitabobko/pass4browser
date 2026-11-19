@@ -63,6 +63,10 @@ pub enum Outgoing {
     Ready {
         v: u64,
     },
+    Waiting {
+        seconds: u64,
+    },
+    Reopened,
     Fill {
         id: u64,
         origin: String,
@@ -249,12 +253,22 @@ mod tests {
             otp: None,
         };
         write(&mut output, &fill).unwrap();
+        write(&mut output, &Outgoing::Waiting { seconds: 30 }).unwrap();
+        write(&mut output, &Outgoing::Reopened).unwrap();
         let mut output = output.as_slice();
         assert_eq!(
             read::<Value>(&mut output).unwrap(),
             Some(
                 json!({ "_msg": "fill", "id": 1, "origin": "https://example.org", "login": "john", "password": "hunter2", "otp": null })
             )
+        );
+        assert_eq!(
+            read::<Value>(&mut output).unwrap(),
+            Some(json!({ "_msg": "waiting", "seconds": 30 }))
+        );
+        assert_eq!(
+            read::<Value>(&mut output).unwrap(),
+            Some(json!({ "_msg": "reopened" }))
         );
         assert!(output.is_empty());
     }

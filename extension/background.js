@@ -13,11 +13,9 @@ const FILL_SUBMENUS = [
 ]
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
 const FRAME_PRIORITY = ['password', 'otp', 'login']
-const SPINNER_FRAMES = 12
-const SPINNER_FRAME_MS = 80
+const COUNTDOWN_COLOR = '#1f2937'
 
 const sessions = new Map()
-let spinnerFrames
 
 chrome.runtime.onInstalled.addListener(setUp)
 chrome.runtime.onStartup.addListener(setUp)
@@ -178,50 +176,31 @@ function startOrFocus(tabId, frameId, page, targetKinds = null) {
   })
   session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page: forHost(session, page) })
   watch(tabId, frameId).catch(() => {})
-  startSpinner(tabId, session)
 }
 
 function endSession(tabId, session) {
   session.port.disconnect()
   if (sessions.get(tabId) === session) sessions.delete(tabId)
-  clearInterval(session.spinner)
-  chrome.action.setIcon({ tabId, path: chrome.runtime.getManifest().action.default_icon }).catch(() => {})
+  stopCountdown(tabId, session)
 }
 
-async function startSpinner(tabId, session) {
-  spinnerFrames ??= drawSpinnerFrames()
-  const frames = await spinnerFrames
-  if (sessions.get(tabId) !== session) return
-  let frame = 0
-  session.spinner = setInterval(() => {
-    chrome.action.setIcon({ tabId, imageData: frames[frame++ % frames.length] }).catch(() => {})
-  }, SPINNER_FRAME_MS)
+function startCountdown(tabId, session, seconds) {
+  clearInterval(session.countdown)
+  const deadline = Date.now() + seconds * 1000
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+    chrome.action.setBadgeText({ tabId, text: String(left) }).catch(() => {})
+  }
+  chrome.action.setBadgeBackgroundColor({ tabId, color: COUNTDOWN_COLOR }).catch(() => {})
+  tick()
+  session.countdown = setInterval(tick, 1000)
 }
 
-async function drawSpinnerFrames() {
-  const icons = await Promise.all(Object.entries(chrome.runtime.getManifest().action.default_icon).map(async ([size, path]) => {
-    const response = await fetch(chrome.runtime.getURL(path))
-    return [Number(size), await createImageBitmap(await response.blob())]
-  }))
-  return Array.from({ length: SPINNER_FRAMES }, (_, frame) => {
-    const start = 2 * Math.PI * frame / SPINNER_FRAMES
-    return Object.fromEntries(icons.map(([size, icon]) => {
-      const context = new OffscreenCanvas(size, size).getContext('2d')
-      context.drawImage(icon, 0, 0, size, size)
-      context.scale(size / 32, size / 32)
-      context.beginPath()
-      context.arc(23, 23, 9, 0, 2 * Math.PI)
-      context.fillStyle = '#1f2937'
-      context.fill()
-      context.beginPath()
-      context.arc(23, 23, 5.5, start, start + 1.5 * Math.PI)
-      context.strokeStyle = '#fbbf24'
-      context.lineWidth = 3
-      context.lineCap = 'round'
-      context.stroke()
-      return [size, context.getImageData(0, 0, size, size)]
-    }))
-  })
+function stopCountdown(tabId, session) {
+  if (session.countdown === undefined) return
+  clearInterval(session.countdown)
+  session.countdown = undefined
+  chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {})
 }
 
 function forHost(session, page) {
@@ -245,6 +224,12 @@ async function onHostMessage(tabId, session, message) {
       return
     case 'error':
       session.error = message.error_msg
+      return
+    case 'waiting':
+      startCountdown(tabId, session, message.seconds)
+      return
+    case 'reopened':
+      stopCountdown(tabId, session)
       return
     case 'fill': {
       const { id, origin, login, password, otp } = message
