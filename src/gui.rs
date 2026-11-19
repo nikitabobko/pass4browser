@@ -46,7 +46,7 @@ const COMMAND_KEY: &str = if cfg!(target_os = "macos") {
     "Ctrl"
 };
 
-pub fn run(page: Page, config: Config) -> Result<()> {
+pub fn run(page: Page, config: Result<Config>) -> Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("pass4browser")
@@ -190,7 +190,19 @@ struct App {
 }
 
 impl App {
-    fn new(page: Page, config: Config, events_tx: Sender<Event>, events: Receiver<Event>) -> App {
+    fn new(
+        page: Page,
+        config: Result<Config>,
+        events_tx: Sender<Event>,
+        events: Receiver<Event>,
+    ) -> App {
+        let (config, config_error) = match config {
+            Ok(config) => (config, None),
+            Err(e) => (
+                Config::default(),
+                Some(format!("Using the default config: {e}")),
+            ),
+        };
         let mut app = App {
             page,
             fill_origin: String::new(),
@@ -211,6 +223,13 @@ impl App {
             reopen_on: None,
         };
         app.load_entries();
+        if let Some(config_error) = config_error {
+            app.error = if app.error.is_empty() {
+                config_error
+            } else {
+                format!("{config_error}\n{}", app.error)
+            };
+        }
         app
     }
 

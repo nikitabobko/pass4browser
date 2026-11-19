@@ -46,14 +46,19 @@ impl Config {
         };
         let json = text
             .lines()
-            .filter(|line| !line.trim_start().starts_with("//"))
+            // Blank out comment lines instead of dropping them, so that line numbers in parse errors
+            // match the file
+            .map(|line| {
+                if line.trim_start().starts_with("//") {
+                    ""
+                } else {
+                    line
+                }
+            })
             .collect::<Vec<_>>()
             .join("\n");
-        let Ok(config) = serde_json::from_str::<Config>(&json) else {
-            let config = Config::default();
-            config.save()?;
-            return Ok(config);
-        };
+        let config = serde_json::from_str::<Config>(&json)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         config.validate()?;
         Ok(config)
     }
