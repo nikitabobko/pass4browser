@@ -66,18 +66,11 @@ impl Config {
     pub fn save(&self) -> Result<()> {
         self.validate()?;
         let path = path()?;
-        // Write to a temp file and rename, so that a crash mid-write or a concurrent host process
-        // (each request is its own process, and browsers share the file) never sees a truncated
-        // config. `load` replaces a config it can't parse with the default one, so a truncated
-        // config would lose the settings.
-        // Concurrent saves still race on the temp file; the last rename wins.
-        let tmp = path.with_extension("json.tmp");
         fs::create_dir_all(path.parent().unwrap())?;
         fs::write(
-            &tmp,
+            path,
             format!("{HEADER}{}\n", serde_json::to_string_pretty(self)?),
         )?;
-        fs::rename(tmp, path)?;
         Ok(())
     }
 
