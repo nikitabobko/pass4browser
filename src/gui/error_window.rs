@@ -1,5 +1,5 @@
-use super::{ACTIONS_GAP, actions, cancel_pressed, key_hint_label};
-use eframe::egui::{CentralPanel, Color32, Response, ScrollArea, Ui, Vec2, vec2};
+use super::{ACTIONS_GAP, actions, cancel_button, cancel_pressed};
+use eframe::egui::{CentralPanel, ScrollArea, Ui, Vec2, vec2};
 
 pub const SIZE: Vec2 = vec2(400.0, 200.0);
 pub const TITLE: &str = "pass4browser error";
@@ -21,7 +21,7 @@ pub fn show(ui: &mut Ui, errors: &[String]) -> bool {
                     }
                 });
             actions(ui, |ui| {
-                if close_button(ui).clicked() {
+                if cancel_button(ui, "Close").clicked() {
                     dismissed = true;
                 }
             });
@@ -29,15 +29,4 @@ pub fn show(ui: &mut Ui, errors: &[String]) -> bool {
         })
         .inner;
     close_requested || dismissed
-}
-
-fn close_button(ui: &mut Ui) -> Response {
-    let key_color = ui.visuals().weak_text_color();
-    ui.button(key_hint_label(
-        ui,
-        "Close",
-        "Esc",
-        Color32::PLACEHOLDER,
-        key_color,
-    ))
 }

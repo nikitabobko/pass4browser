@@ -791,7 +791,7 @@ fn decrypting(ui: &mut Ui, path: &str) -> Option<Action> {
     });
     let mut action = cancel_pressed(ui).then_some(Action::Back);
     actions(ui, |ui| {
-        if cancel_button(ui).clicked() {
+        if cancel_button(ui, "Cancel").clicked() {
             action = Some(Action::Back);
         }
     });
@@ -912,11 +912,11 @@ fn primary_button(ui: &mut Ui, text: &str, key: &str) -> Response {
     ui.add(button)
 }
 
-fn cancel_button(ui: &mut Ui) -> Response {
+fn cancel_button(ui: &mut Ui, text: &str) -> Response {
     let key_color = ui.visuals().weak_text_color();
     ui.button(key_hint_label(
         ui,
-        "Cancel",
+        text,
         "Esc",
         Color32::PLACEHOLDER,
         key_color,

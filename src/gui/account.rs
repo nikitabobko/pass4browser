@@ -158,7 +158,7 @@ impl Account {
             if primary_button(ui, autofill, "Enter").clicked() {
                 action = Some(Action::Autofill);
             }
-            if cancel_button(ui).clicked() {
+            if cancel_button(ui, "Cancel").clicked() {
                 action = Some(Action::Back);
             }
         });

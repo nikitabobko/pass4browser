@@ -114,7 +114,7 @@ impl EditForm {
                 if primary_button(ui, "Save & commit", &format!("{COMMAND_KEY}+Enter")).clicked() {
                     action = Some(Action::SaveEdit);
                 }
-                if cancel_button(ui).clicked() {
+                if cancel_button(ui, "Cancel").clicked() {
                     action = Some(Action::Back);
                 }
                 if self.saving {

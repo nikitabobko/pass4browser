@@ -107,7 +107,7 @@ impl SuggesterForm {
             if primary_button(ui, "Save", "Enter").clicked() {
                 action = Some(Action::SaveSuggester(self.suggester()));
             }
-            if cancel_button(ui).clicked() {
+            if cancel_button(ui, "Cancel").clicked() {
                 action = Some(Action::Back);
             }
         });
