@@ -10,7 +10,6 @@ mod password_store;
 mod protocol;
 mod secret;
 
-use protocol::Outgoing;
 use std::io::{self, IsTerminal};
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -30,12 +29,10 @@ fn main() {
         Some(clipboard::KEEPER_ARG) => exit_on_error(clipboard::keep()),
         _ if io::stdout().is_terminal() || io::stdin().is_terminal() => print!("{HELP}"),
         _ => {
-            if let Err(e) = run_session() {
-                let error = Outgoing::Error {
-                    error_msg: e.to_string(),
-                };
-                protocol::write(&mut io::stdout().lock(), &error)
-                    .expect("failed to write the error");
+            if let Err(error) = run_session() {
+                if let Err(e) = gui::show_error(&error.to_string()) {
+                    eprintln!("error: {error}\nfailed to show it: {e}");
+                }
                 std::process::exit(1);
             }
         }

@@ -80,9 +80,6 @@ pub enum Outgoing {
         #[serde(serialize_with = "expose_secret")]
         value: Secret,
     },
-    Error {
-        error_msg: String,
-    },
 }
 
 fn expose_secret<S: Serializer>(

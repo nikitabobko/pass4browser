@@ -172,7 +172,7 @@ function startOrFocus(tabId, frameId, page, targetKinds = null) {
     endSession(tabId, session)
     if (session.ready) return
     const reason = port.error?.message ?? chrome.runtime.lastError?.message ?? 'The native host exited.'
-    showError(tabId, session.error ?? `${reason} ${INSTALL_HINT}`)
+    showError(tabId, `${reason} ${INSTALL_HINT}`)
   })
   session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page: forHost(session, page) })
   watch(tabId, frameId).catch(() => {})
@@ -221,9 +221,6 @@ async function onHostMessage(tabId, session, message) {
       }
       session.ready = true
       clearError(tabId)
-      return
-    case 'error':
-      session.error = message.error_msg
       return
     case 'waiting':
       startCountdown(tabId, session, message.seconds)

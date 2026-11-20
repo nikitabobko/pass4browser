@@ -107,13 +107,17 @@ impl Account {
     }
 
     /// The value of `field` for autofill, `None` when there is nothing to fill
-    pub fn value(&self) -> Option<Secret> {
-        match self.field {
+    pub fn value(&self) -> Result<Option<Secret>, String> {
+        let value = match self.field {
             FieldKind::Login => Some(self.login.clone()),
             FieldKind::Password => Some(self.password.clone()),
-            FieldKind::Otp => self.otp(now().as_secs())?.ok().map(|(code, _)| code),
-        }
-        .filter(|value| !value.is_empty())
+            FieldKind::Otp => self.otp(now().as_secs()).transpose()?.map(|(code, _)| code),
+        };
+        Ok(value.filter(|value| !value.is_empty()))
+    }
+
+    pub fn otp_error(&self) -> Option<String> {
+        self.otp(now().as_secs())?.err()
     }
 
     fn otp(&self, now: u64) -> Option<Result<(Secret, u64), String>> {
@@ -228,9 +232,9 @@ impl Account {
                 }
                 ui.add(field(&mut code.expose_secret().as_str()).font(TextStyle::Monospace));
             }
-            Some(Err(error_msg)) => {
+            Some(Err(_)) => {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.colored_label(ui.visuals().error_fg_color, error_msg);
+                    ui.weak("invalid")
                 });
             }
             None => {

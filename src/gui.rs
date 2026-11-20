@@ -2,6 +2,7 @@ mod account;
 mod account_list;
 mod commit;
 mod edit;
+mod error_window;
 mod suggester;
 
 use crate::config::Config;
@@ -15,15 +16,16 @@ use commit::CommitView;
 use edit::EditForm;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    self, Align, Button, CentralPanel, Color32, CornerRadius, Key, Layout, Modifiers, Response,
-    Style, TextEdit, TextFormat, TextStyle, TextWrapMode, Ui, Vec2, ViewportCommand, WidgetText,
-    pos2, vec2,
+    self, Align, Button, CentralPanel, Color32, CornerRadius, IconData, Key, Layout, Modifiers,
+    Response, Style, TextEdit, TextFormat, TextStyle, TextWrapMode, Ui, Vec2, ViewportBuilder,
+    ViewportCommand, ViewportId, WidgetText, pos2, vec2,
 };
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
     ICON_CHECK, ICON_CONTENT_COPY, ICON_VISIBILITY, ICON_VISIBILITY_OFF,
 };
 use std::io;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -36,6 +38,7 @@ const REOPEN_TIMEOUT: Duration = Duration::from_secs(30);
 const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
 const ACTIONS_GAP: f32 = 4.0;
+const UNEXPECTED_START: &str = "unexpected `start`";
 const ICON_PNG: &[u8] = if cfg!(target_os = "macos") {
     include_bytes!("gui/macos-icon.png")
 } else {
@@ -48,13 +51,9 @@ const COMMAND_KEY: &str = if cfg!(target_os = "macos") {
 };
 
 pub fn run(page: Page, config: Result<Config>) -> Result {
+    let icon = Arc::new(eframe::icon_data::from_png_bytes(ICON_PNG)?);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("pass4browser")
-            .with_app_id("pass4browser")
-            .with_inner_size(WINDOW_SIZE)
-            .with_icon(eframe::icon_data::from_png_bytes(ICON_PNG)?)
-            .with_window_level(egui::WindowLevel::AlwaysOnTop),
+        viewport: viewport("pass4browser", WINDOW_SIZE, icon.clone()),
         ..Default::default()
     };
     let ctx = egui::Context::default();
@@ -62,7 +61,8 @@ pub fn run(page: Page, config: Result<Config>) -> Result {
     ctx.all_styles_mut(square_corners);
     let (events_tx, events) = mpsc::channel();
     spawn_stdin_reader(ctx.clone(), events_tx.clone());
-    let mut app = App::new(page, config, events_tx, events);
+    let error_viewport = viewport(error_window::TITLE, error_window::SIZE, icon);
+    let mut app = App::new(page, config, events_tx, events, error_viewport);
     let mut ready = Some(Outgoing::Ready {
         v: protocol::VERSION,
     });
@@ -80,11 +80,42 @@ pub fn run(page: Page, config: Result<Config>) -> Result {
                 Ok(Box::new(Window(&mut app)))
             }),
         )?;
-        if !app.wait_for_reopen() {
+        if let Some(failure) = app.failure.take() {
+            return Err(failure.into());
+        }
+        if !app.wait_for_reopen()? {
             return Ok(());
         }
         send(&Outgoing::Reopened)?;
     }
+}
+
+/// For the errors that end the session, when there is no window to report them in
+pub fn show_error(error: &str) -> Result {
+    let icon = Arc::new(eframe::icon_data::from_png_bytes(ICON_PNG)?);
+    let options = eframe::NativeOptions {
+        viewport: viewport(error_window::TITLE, error_window::SIZE, icon),
+        ..Default::default()
+    };
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(square_corners);
+    let errors = [error.to_string()];
+    eframe::run_native_ext(
+        "pass4browser",
+        options,
+        Some(ctx),
+        Box::new(|_| Ok(Box::new(ErrorWindow(&errors)))),
+    )?;
+    Ok(())
+}
+
+fn viewport(title: &str, size: Vec2, icon: Arc<IconData>) -> ViewportBuilder {
+    ViewportBuilder::default()
+        .with_title(title)
+        .with_app_id("pass4browser")
+        .with_inner_size(size)
+        .with_icon(icon)
+        .with_window_level(egui::WindowLevel::AlwaysOnTop)
 }
 
 fn square_corners(style: &mut Style) {
@@ -110,6 +141,7 @@ fn send(message: &Outgoing) -> io::Result<()> {
 enum Event {
     Message(Incoming),
     Disconnected,
+    ReadFailed(String),
     Decrypted {
         decryption: u64,
         result: std::result::Result<Secret, String>,
@@ -130,15 +162,12 @@ fn spawn_stdin_reader(ctx: egui::Context, events: Sender<Event>) {
             let event = match protocol::read(&mut stdin) {
                 Ok(Some(message)) => Event::Message(message),
                 Ok(None) => Event::Disconnected,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    Event::Disconnected
-                }
+                Err(e) => Event::ReadFailed(e.to_string()),
             };
-            let disconnected = matches!(event, Event::Disconnected);
+            let last = !matches!(event, Event::Message(_));
             let _ = events.send(event);
             ctx.request_repaint();
-            if disconnected {
+            if last {
                 break;
             }
         }
@@ -185,7 +214,10 @@ struct App {
     events: Receiver<Event>,
     account_list: AccountList,
     view: View,
-    error: String,
+    errors: Vec<String>,
+    error_viewport: ViewportBuilder,
+    /// The error that ends the session once the window closes
+    failure: Option<String>,
     notice: String,
     decryption: u64,
     last_fill: u64,
@@ -202,13 +234,11 @@ impl App {
         config: Result<Config>,
         events_tx: Sender<Event>,
         events: Receiver<Event>,
+        error_viewport: ViewportBuilder,
     ) -> App {
         let (config, config_error) = match config {
             Ok(config) => (config, None),
-            Err(e) => (
-                Config::default(),
-                Some(format!("Using the default config: {e}")),
-            ),
+            Err(e) => (Config::default(), Some(e)),
         };
         let mut app = App {
             page,
@@ -220,7 +250,9 @@ impl App {
             events,
             account_list: AccountList::default(),
             view: View::AccountList,
-            error: String::new(),
+            errors: Vec::new(),
+            error_viewport,
+            failure: None,
             notice: String::new(),
             decryption: 0,
             last_fill: 0,
@@ -229,15 +261,20 @@ impl App {
             placed: false,
             reopen_on: None,
         };
-        app.load_entries();
-        if let Some(config_error) = config_error {
-            app.error = if app.error.is_empty() {
-                config_error
-            } else {
-                format!("{config_error}\n{}", app.error)
-            };
+        if let Some(e) = config_error {
+            app.report(format!("Using the default config: {e}"));
         }
+        app.load_entries();
         app
+    }
+
+    fn report(&mut self, error: impl ToString) {
+        self.errors.push(error.to_string());
+    }
+
+    fn fail(&mut self, error: impl ToString, ctx: &egui::Context) {
+        self.failure = Some(error.to_string());
+        self.close(ctx);
     }
 
     fn load_entries(&mut self) {
@@ -249,14 +286,14 @@ impl App {
             Ok((list, domain)) => self.account_list.reset(list, domain),
             Err(e) => {
                 self.account_list.reset(Vec::new(), String::new());
-                self.error = e.to_string();
+                self.report(e);
             }
         }
     }
 
     fn save_config(&mut self) {
         if let Err(e) = self.config.save() {
-            self.error = e.to_string();
+            self.report(e);
         }
         self.paths = Paths::detect(&self.config);
     }
@@ -269,11 +306,11 @@ impl App {
 
     fn open(&mut self, path: String, ctx: &egui::Context) {
         let Some(gpg) = self.config.detect_gpg() else {
-            self.error = "gpg not found".into();
+            self.report("gpg not found");
             return;
         };
         let Some(store) = self.config.detect_store() else {
-            self.error = "password store not found".into();
+            self.report("password store not found");
             return;
         };
         self.decryption += 1;
@@ -297,9 +334,10 @@ impl App {
             self.fill_origin = origin;
         }
         let field = account.field;
-        let Some(value) = account.value() else {
-            self.error = format!("The account has no {}", field_name(field));
-            return;
+        let value = match account.value() {
+            Ok(Some(value)) => value,
+            Ok(None) => return self.report(format!("The account has no {}", field_name(field))),
+            Err(e) => return self.report(e),
         };
         self.last_fill += 1;
         let fill = Outgoing::Fill {
@@ -310,12 +348,11 @@ impl App {
         };
         match send(&fill) {
             Ok(()) => self.pending_fill = Some((self.last_fill, field)),
-            Err(e) => self.error = e.to_string(),
+            Err(e) => self.report(e),
         }
     }
 
     fn apply(&mut self, action: Action, ctx: &egui::Context) {
-        self.error.clear();
         self.notice.clear();
         let moved_origin = self.moved_origin.take();
         match action {
@@ -396,14 +433,14 @@ impl App {
                     self.view = *previous;
                 }
             }
-            Action::Error(error) => self.error = error,
+            Action::Error(error) => self.report(error),
         }
     }
 
     fn record_copy(&mut self, key: &'static str, result: Result) {
         match result {
             Ok(()) => self.copied = Some((key, Instant::now())),
-            Err(e) => self.error = e.to_string(),
+            Err(e) => self.report(e),
         }
     }
 
@@ -412,11 +449,11 @@ impl App {
             return;
         };
         let Some(gpg) = self.config.detect_gpg() else {
-            self.error = "gpg not found".into();
+            self.report("gpg not found");
             return;
         };
         let Some(store) = self.config.detect_store() else {
-            self.error = "password store not found".into();
+            self.report("password store not found");
             return;
         };
         let git = self.config.detect_git();
@@ -478,18 +515,14 @@ impl App {
         }
     }
 
-    fn wait_for_reopen(&mut self) -> bool {
+    fn wait_for_reopen(&mut self) -> Result<bool> {
         let Some(field) = self.reopen_on else {
-            return false;
+            return Ok(false);
         };
         let deadline = Instant::now() + REOPEN_TIMEOUT;
-        if send(&Outgoing::Waiting {
+        send(&Outgoing::Waiting {
             seconds: REOPEN_TIMEOUT.as_secs(),
-        })
-        .is_err()
-        {
-            return false;
-        }
+        })?;
         while !self.page.fields.contains(&field) {
             match self
                 .events
@@ -498,18 +531,18 @@ impl App {
                 Ok(Event::Message(Incoming::Page { page, focus })) => {
                     self.set_page(page);
                     if focus {
-                        return true;
+                        return Ok(true);
                     }
                 }
                 Ok(Event::Message(Incoming::Start { .. })) => {
-                    eprintln!("error: unexpected `start`");
-                    return false;
+                    return Err(UNEXPECTED_START.into());
                 }
-                Ok(Event::Disconnected) | Err(_) => return false,
+                Ok(Event::ReadFailed(e)) => return Err(e.into()),
+                Ok(Event::Disconnected) | Err(_) => return Ok(false),
                 Ok(_) => {}
             }
         }
-        true
+        Ok(true)
     }
 
     fn close(&mut self, ctx: &egui::Context) {
@@ -538,7 +571,7 @@ impl App {
                     page_origin,
                 } = outcome
                 {
-                    self.error = error_msg;
+                    self.report(error_msg);
                     self.moved_origin = page_origin;
                     return;
                 }
@@ -555,10 +588,8 @@ impl App {
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
             }
-            Event::Message(Incoming::Start { .. }) => {
-                eprintln!("error: unexpected `start`");
-                self.close(ctx);
-            }
+            Event::Message(Incoming::Start { .. }) => self.fail(UNEXPECTED_START, ctx),
+            Event::ReadFailed(e) => self.fail(e, ctx),
             Event::Disconnected => self.close(ctx),
             Event::Decrypted { decryption, result } => {
                 if decryption != self.decryption {
@@ -572,10 +603,13 @@ impl App {
                     Ok(plaintext) => {
                         let account =
                             Account::new(path, plaintext, &self.config.default_login_suggester);
+                        if let Some(e) = account.otp_error() {
+                            self.report(e);
+                        }
                         self.view = View::Autofill(account.with_first_field(&self.page));
                     }
                     Err(e) => {
-                        self.error = e;
+                        self.report(e);
                         self.show_account_list();
                     }
                 }
@@ -599,6 +633,7 @@ impl App {
                             Some(edited) => account.field = edited.field,
                             None => account = account.with_first_field(&self.page),
                         }
+                        let otp_error = account.otp_error();
                         if committing {
                             form.original_path = Some(path);
                             form.saving = false;
@@ -609,11 +644,14 @@ impl App {
                             self.view = View::Autofill(account);
                             self.notice = "Saved. The password store is not a git repository, so nothing was committed".into();
                         }
+                        if let Some(e) = otp_error {
+                            self.report(e);
+                        }
                         self.load_entries();
                     }
                     Err(e) => {
                         form.saving = false;
-                        self.error = e;
+                        self.report(e);
                     }
                 }
             }
@@ -633,7 +671,7 @@ impl App {
                     }
                     Err(e) => {
                         self.view = std::mem::replace(&mut **previous, View::AccountList);
-                        self.error = e;
+                        self.report(e);
                     }
                 }
             }
@@ -714,9 +752,6 @@ impl eframe::App for App {
                                 .inner
                     })
                     .inner;
-                if !self.error.is_empty() {
-                    ui.colored_label(ui.visuals().error_fg_color, &self.error);
-                }
                 if !self.notice.is_empty() {
                     ui.label(&self.notice);
                 }
@@ -736,6 +771,25 @@ impl eframe::App for App {
             .inner;
         if let Some(action) = action {
             self.apply(action, &ctx);
+        }
+        if !self.errors.is_empty()
+            && ctx.show_viewport_immediate(
+                ViewportId::from_hash_of("errors"),
+                self.error_viewport.clone(),
+                |ui, _| error_window::show(ui, &self.errors),
+            )
+        {
+            self.errors.clear();
+        }
+    }
+}
+
+struct ErrorWindow<'a>(&'a [String]);
+
+impl eframe::App for ErrorWindow<'_> {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if error_window::show(ui, self.0) {
+            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
         }
     }
 }
