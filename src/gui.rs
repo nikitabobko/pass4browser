@@ -51,7 +51,7 @@ const COMMAND_KEY: &str = if cfg!(target_os = "macos") {
     "Ctrl"
 };
 
-pub fn run(page: Page, config: Result<Config>) -> Result {
+pub fn run(page: Page) -> Result {
     let icon = Arc::new(eframe::icon_data::from_png_bytes(ICON_PNG)?);
     let options = eframe::NativeOptions {
         viewport: viewport("pass4browser", WINDOW_SIZE, icon.clone()),
@@ -63,7 +63,7 @@ pub fn run(page: Page, config: Result<Config>) -> Result {
     let (events_tx, events) = mpsc::channel();
     spawn_stdin_reader(ctx.clone(), events_tx.clone());
     let error_viewport = viewport(error_window::TITLE, error_window::SIZE, icon);
-    let mut app = App::new(page, config, events_tx, events, error_viewport);
+    let mut app = App::new(page, events_tx, events, error_viewport);
     let mut ready = Some(Outgoing::Ready {
         v: protocol::VERSION,
     });
@@ -231,12 +231,11 @@ struct App {
 impl App {
     fn new(
         page: Page,
-        config: Result<Config>,
         events_tx: Sender<Event>,
         events: Receiver<Event>,
         error_viewport: ViewportBuilder,
     ) -> App {
-        let (config, config_error) = match config {
+        let (config, config_error) = match Config::load() {
             Ok(config) => (config, None),
             Err(e) => (Config::default(), Some(e)),
         };

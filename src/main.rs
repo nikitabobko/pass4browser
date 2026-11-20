@@ -48,5 +48,5 @@ fn exit_on_error(result: Result) {
 
 fn run_session() -> Result {
     let page = protocol::read_start(&mut io::stdin().lock())?;
-    gui::run(page, config::Config::load())
+    gui::run(page)
 }
