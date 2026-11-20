@@ -53,7 +53,7 @@ const MANIFEST_DIRS: [(&str, &str, &str, &str); 3] = [
 
 const USAGE: &str = "pass4browser install <all|firefox|chrome|chromium>";
 
-pub fn install(target: Option<&str>) -> Result<()> {
+pub fn install(target: Option<&str>) -> Result {
     let target = target
         .filter(|target| {
             *target == "all" || MANIFEST_DIRS.iter().any(|(browser, ..)| browser == target)

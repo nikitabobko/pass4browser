@@ -47,7 +47,7 @@ const COMMAND_KEY: &str = if cfg!(target_os = "macos") {
     "Ctrl"
 };
 
-pub fn run(page: Page, config: Result<Config>) -> Result<()> {
+pub fn run(page: Page, config: Result<Config>) -> Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("pass4browser")
@@ -112,11 +112,11 @@ enum Event {
     Disconnected,
     Decrypted {
         decryption: u64,
-        result: std::result::Result<Secret<String>, String>,
+        result: std::result::Result<Secret, String>,
     },
     Saved {
         path: String,
-        content: Secret<String>,
+        content: Secret,
         /// `true` if git is going to commit
         result: std::result::Result<bool, String>,
     },
@@ -154,7 +154,7 @@ pub enum Action {
     CancelSuggester,
     SetPath(PathSetting, String),
     CopyNonSecret(&'static str, String),
-    CopySecret(&'static str, Secret<String>),
+    CopySecret(&'static str, Secret),
     Edit,
     AddAccount,
     CancelEdit,
@@ -400,7 +400,7 @@ impl App {
         }
     }
 
-    fn record_copy(&mut self, key: &'static str, result: Result<()>) {
+    fn record_copy(&mut self, key: &'static str, result: Result) {
         match result {
             Ok(()) => self.copied = Some((key, Instant::now())),
             Err(e) => self.error = e.to_string(),

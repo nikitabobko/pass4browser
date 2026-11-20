@@ -6,7 +6,7 @@ use sha2::{Sha256, Sha512};
 
 /// Returns the current code and the Unix time at which it expires
 /// todo: try to find a library that can do that for me
-pub fn totp(uri: &Secret<String>, now: u64) -> Result<(Secret<String>, u64), String> {
+pub fn totp(uri: &Secret, now: u64) -> Result<(Secret<String>, u64), String> {
     let rest = uri
         .expose_secret()
         .trim()

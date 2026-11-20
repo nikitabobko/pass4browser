@@ -13,7 +13,7 @@ mod secret;
 use protocol::Outgoing;
 use std::io::{self, IsTerminal};
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const HELP: &str = "\
 Native-messaging host of the pass4browser browser extension
@@ -42,14 +42,14 @@ fn main() {
     }
 }
 
-fn exit_on_error(result: Result<()>) {
+fn exit_on_error(result: Result) {
     if let Err(e) = result {
         eprintln!("error: {e}");
         std::process::exit(1);
     }
 }
 
-fn run_session() -> Result<()> {
+fn run_session() -> Result {
     let page = protocol::read_start(&mut io::stdin().lock())?;
     gui::run(page, config::Config::load())
 }

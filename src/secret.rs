@@ -4,7 +4,7 @@
 /// `Display`, `Serialize`, `PartialEq` or `Deref`. Transform secrets with `map` and `and_then`
 /// instead of exposing them.
 #[derive(Clone, Default)]
-pub struct Secret<T>(T);
+pub struct Secret<T = String>(T);
 
 impl<T> Secret<T> {
     pub fn new(value: T) -> Secret<T> {
@@ -38,7 +38,7 @@ impl<T> Secret<Option<T>> {
     }
 }
 
-impl Secret<String> {
+impl Secret {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

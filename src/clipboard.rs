@@ -10,7 +10,7 @@ const CLEAR_AFTER: Duration = Duration::from_secs(45);
 
 // X11 and Wayland serve the clipboard from the process that set it, and the window usually closes
 // right after copying, so a detached child keeps serving it until another app takes the clipboard
-pub fn copy_secret(text: &Secret<String>) -> Result<()> {
+pub fn copy_secret(text: &Secret) -> Result {
     let mut keeper = Command::new(std::env::current_exe()?)
         .arg(KEEPER_ARG)
         .stdin(Stdio::piped())
@@ -25,14 +25,14 @@ pub fn copy_secret(text: &Secret<String>) -> Result<()> {
     Ok(())
 }
 
-fn read_stdin() -> Result<Secret<String>> {
+fn read_stdin() -> Result<Secret> {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text)?;
     Ok(Secret::new(text))
 }
 
 #[cfg(target_os = "macos")]
-pub fn keep() -> Result<()> {
+pub fn keep() -> Result {
     use arboard::SetExtApple;
     use objc2_app_kit::NSPasteboard;
 
@@ -50,7 +50,7 @@ pub fn keep() -> Result<()> {
 }
 
 #[cfg(target_os = "linux")]
-pub fn keep() -> Result<()> {
+pub fn keep() -> Result {
     use arboard::SetExtLinux;
     use std::sync::mpsc;
     use std::thread;

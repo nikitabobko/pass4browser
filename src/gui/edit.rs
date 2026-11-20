@@ -15,7 +15,7 @@ pub struct EditForm {
     /// `None` for a new account
     pub original_path: Option<String>,
     pub path: String,
-    pub content: Secret<String>,
+    pub content: Secret,
     pub saving: bool,
     editing_git_path: Option<PathEdit>,
     focus_content: bool,

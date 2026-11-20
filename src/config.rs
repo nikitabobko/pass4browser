@@ -63,7 +63,7 @@ impl Config {
         Ok(config)
     }
 
-    pub fn save(&self) -> Result<()> {
+    pub fn save(&self) -> Result {
         self.validate()?;
         let path = path()?;
         fs::create_dir_all(path.parent().unwrap())?;
@@ -74,7 +74,7 @@ impl Config {
         Ok(())
     }
 
-    fn validate(&self) -> Result<()> {
+    fn validate(&self) -> Result {
         if self.version != VERSION {
             return Err(format!(
                 "unsupported config version {}, the host supports {VERSION}",

@@ -57,7 +57,7 @@ impl LoginSuggester {
     }
 
     /// `lines` are the lines of the decrypted file, the password line included
-    pub fn suggest(&self, entry: &str, lines: &Secret<Vec<&str>>) -> Option<Secret<String>> {
+    pub fn suggest(&self, entry: &str, lines: &Secret<Vec<&str>>) -> Option<Secret> {
         lines
             .as_ref()
             .map(|lines| {

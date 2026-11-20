@@ -19,29 +19,25 @@ const FIELDS: [FieldKind; 3] = [FieldKind::Login, FieldKind::Password, FieldKind
 
 pub struct Account {
     pub path: String,
-    pub plaintext: Secret<String>,
-    pub login: Secret<String>,
-    pub password: Secret<String>,
+    pub plaintext: Secret,
+    pub login: Secret,
+    pub password: Secret,
     /// The field that the autofill view of the account fills
     pub field: FieldKind,
     /// Logins with the names of the suggesters that found them
-    logins: Vec<(Secret<String>, String)>,
-    otp_uri: Option<Secret<String>>,
+    logins: Vec<(Secret, String)>,
+    otp_uri: Option<Secret>,
     password_revealed: bool,
     raw_revealed: bool,
 }
 
 impl Account {
-    pub fn new(
-        path: String,
-        plaintext: Secret<String>,
-        default_suggester: &LoginSuggester,
-    ) -> Account {
+    pub fn new(path: String, plaintext: Secret, default_suggester: &LoginSuggester) -> Account {
         let lines = plaintext
             .as_ref()
             .map(|plaintext| plaintext.lines().collect::<Vec<_>>());
         let login = default_suggester.suggest(&path, &lines);
-        let mut logins: Vec<(Secret<String>, String)> = login
+        let mut logins: Vec<(Secret, String)> = login
             .iter()
             .map(|login| (login.clone(), "default".into()))
             .collect();
@@ -111,7 +107,7 @@ impl Account {
     }
 
     /// The value of `field` for autofill, `None` when there is nothing to fill
-    pub fn value(&self) -> Option<Secret<String>> {
+    pub fn value(&self) -> Option<Secret> {
         match self.field {
             FieldKind::Login => Some(self.login.clone()),
             FieldKind::Password => Some(self.password.clone()),
@@ -120,7 +116,7 @@ impl Account {
         .filter(|value| !value.is_empty())
     }
 
-    fn otp(&self, now: u64) -> Option<Result<(Secret<String>, u64), String>> {
+    fn otp(&self, now: u64) -> Option<Result<(Secret, u64), String>> {
         self.otp_uri.as_ref().map(|uri| otp::totp(uri, now))
     }
 

@@ -78,7 +78,7 @@ pub enum Outgoing {
         origin: String,
         field: FieldKind,
         #[serde(serialize_with = "expose_secret")]
-        value: Secret<String>,
+        value: Secret,
     },
     Error {
         error_msg: String,
@@ -86,7 +86,7 @@ pub enum Outgoing {
 }
 
 fn expose_secret<S: Serializer>(
-    secret: &Secret<String>,
+    secret: &Secret,
     serializer: S,
 ) -> std::result::Result<S::Ok, S::Error> {
     secret.expose_secret().serialize(serializer)
