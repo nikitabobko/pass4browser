@@ -160,10 +160,11 @@ if (!globalThis.pass4browser) {
       watching = true
       let reportedPage = JSON.stringify(page())
       observe(() => {
-        const current = JSON.stringify(page())
-        if (current === reportedPage) return
-        reportedPage = current
-        chrome.runtime.sendMessage({ pageChanged: JSON.parse(current) }).catch(() => {})
+        const current = page()
+        const json = JSON.stringify(current)
+        if (json === reportedPage) return
+        reportedPage = json
+        chrome.runtime.sendMessage({ pageChanged: current }).catch(() => {})
       })
     },
   }
