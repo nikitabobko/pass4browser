@@ -1,5 +1,6 @@
 mod account;
 mod account_list;
+mod commit;
 mod edit;
 mod suggester;
 
@@ -10,6 +11,7 @@ use crate::secret::Secret;
 use crate::{Result, clipboard, mouse_pointer, password_store};
 use account::Account;
 use account_list::{AccountList, PathSetting, Paths};
+use commit::CommitView;
 use edit::EditForm;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
@@ -115,8 +117,10 @@ enum Event {
     Saved {
         path: String,
         content: Secret<String>,
+        /// `true` if git is going to commit
         result: std::result::Result<bool, String>,
     },
+    Committed(std::result::Result<std::process::Output, String>),
 }
 
 fn spawn_stdin_reader(ctx: egui::Context, events: Sender<Event>) {
@@ -155,6 +159,7 @@ pub enum Action {
     AddAccount,
     CancelEdit,
     SaveEdit,
+    FinishCommit,
     Error(String),
 }
 
@@ -165,6 +170,8 @@ enum View {
     Suggester(Account, SuggesterForm),
     /// The entry to return to on Cancel, `None` when adding an account
     Edit(Option<Account>, EditForm),
+    /// The view to return to on Done
+    Commit(Box<View>, CommitView),
 }
 
 struct App {
@@ -384,6 +391,13 @@ impl App {
                 view => self.view = view,
             },
             Action::SaveEdit => self.save_edit(ctx),
+            Action::FinishCommit => {
+                if let View::Commit(previous, _) =
+                    std::mem::replace(&mut self.view, View::AccountList)
+                {
+                    self.view = *previous;
+                }
+            }
             Action::Error(error) => self.error = error,
         }
     }
@@ -420,36 +434,41 @@ impl App {
         let events = self.events_tx.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
-            let saved = || {
-                password_store::save(&gpg, &store, old_path.as_deref(), &path, &content)?;
-                let (files, message) = match old_path {
-                    None => {
-                        let message =
-                            format!("Add given password for {path} to store using pass4browser.");
-                        (vec![format!("{path}.gpg")], message)
-                    }
-                    Some(old_path) if old_path == path => {
-                        let message = format!("Edit password for {path} using pass4browser.");
-                        (vec![format!("{path}.gpg")], message)
-                    }
-                    Some(old_path) => {
-                        let message = format!("Rename {old_path} to {path} using pass4browser.");
-                        (
-                            vec![format!("{path}.gpg"), format!("{old_path}.gpg")],
-                            message,
-                        )
-                    }
-                };
-                let files: Vec<&str> = files.iter().map(String::as_str).collect();
-                password_store::commit(git.as_deref(), &store, &files, &message)
+            let (files, message) = match &old_path {
+                None => {
+                    let message =
+                        format!("Add given password for {path} to store using pass4browser.");
+                    (vec![format!("{path}.gpg")], message)
+                }
+                Some(old_path) if *old_path == path => {
+                    let message = format!("Edit password for {path} using pass4browser.");
+                    (vec![format!("{path}.gpg")], message)
+                }
+                Some(old_path) => {
+                    let message = format!("Rename {old_path} to {path} using pass4browser.");
+                    (
+                        vec![format!("{path}.gpg"), format!("{old_path}.gpg")],
+                        message,
+                    )
+                }
             };
-            let result = saved().map_err(|e| e.to_string());
+            let files: Vec<&str> = files.iter().map(String::as_str).collect();
+            let staged = password_store::save(&gpg, &store, old_path.as_deref(), &path, &content)
+                .and_then(|()| password_store::stage(git.as_deref(), &store, &files))
+                .map_err(|e| e.to_string());
+            let git = staged.as_ref().ok().copied().flatten();
             let _ = events.send(Event::Saved {
                 path,
                 content,
-                result,
+                result: staged.map(|git| git.is_some()),
             });
             ctx.request_repaint();
+            if let Some(git) = git {
+                let result = password_store::commit(git, &store, &files, &message)
+                    .map_err(|e| format!("failed to run git: {e}"));
+                let _ = events.send(Event::Committed(result));
+                ctx.request_repaint();
+            }
         });
     }
 
@@ -578,23 +597,50 @@ impl App {
                     return;
                 };
                 match result {
-                    Ok(committed) => {
-                        let mut account =
-                            Account::new(path, content, &self.config.default_login_suggester);
+                    Ok(committing) => {
+                        let mut account = Account::new(
+                            path.clone(),
+                            content,
+                            &self.config.default_login_suggester,
+                        );
                         match edited {
                             Some(edited) => account.field = edited.field,
                             None => account = account.with_first_field(&self.page),
                         }
-                        self.view = View::Autofill(account);
-                        self.load_entries();
-                        self.notice = if committed {
-                            "Saved and committed".into()
+                        if committing {
+                            form.original_path = Some(path);
+                            form.saving = false;
+                            *edited = Some(account);
+                            let previous = std::mem::replace(&mut self.view, View::AccountList);
+                            self.view = View::Commit(Box::new(previous), CommitView::default());
                         } else {
-                            "Saved. The password store is not a git repository, so nothing was committed".into()
-                        };
+                            self.view = View::Autofill(account);
+                            self.notice = "Saved. The password store is not a git repository, so nothing was committed".into();
+                        }
+                        self.load_entries();
                     }
                     Err(e) => {
                         form.saving = false;
+                        self.error = e;
+                    }
+                }
+            }
+            Event::Committed(result) => {
+                let View::Commit(previous, view) = &mut self.view else {
+                    return;
+                };
+                match result {
+                    Ok(output) => {
+                        view.exit_code =
+                            Some(output.status.code().map_or_else(
+                                || output.status.to_string(),
+                                |code| code.to_string(),
+                            ));
+                        view.stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+                        view.stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+                    }
+                    Err(e) => {
+                        self.view = std::mem::replace(&mut **previous, View::AccountList);
                         self.error = e;
                     }
                 }
@@ -691,6 +737,7 @@ impl eframe::App for App {
                     }
                     View::Suggester(_, form) => form.show(ui),
                     View::Edit(_, form) => form.show(ui, &self.paths),
+                    View::Commit(_, view) => view.show(ui),
                 }
                 .or(edit.then_some(Action::Edit))
             })

@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::{fs, io};
 
 pub fn list(store: &Path, hostname: &str) -> Result<(Vec<String>, String)> {
@@ -184,13 +184,13 @@ fn recipients(store: &Path, entry: &str) -> Result<Vec<String>> {
     Err(format!("no .gpg-id in {}", store.display()).into())
 }
 
-/// Commits `files` of the store. `false` if the store isn't a git repository.
-pub fn commit(git: Option<&Path>, store: &Path, files: &[&str], message: &str) -> Result<bool> {
+/// Stages `files` of the store. `None` if the store isn't a git repository.
+pub fn stage<'a>(git: Option<&'a Path>, store: &Path, files: &[&str]) -> Result<Option<&'a Path>> {
     let Some(git) = git else {
         return if store.join(".git").exists() {
             Err("the password store is a git repository, but git is not found".into())
         } else {
-            Ok(false)
+            Ok(None)
         };
     };
     let prefix = Command::new(git)
@@ -199,23 +199,27 @@ pub fn commit(git: Option<&Path>, store: &Path, files: &[&str], message: &str) -
         .args(["rev-parse", "--show-prefix"])
         .output()?;
     if !prefix.status.success() || !prefix.stdout.trim_ascii().is_empty() {
-        return Ok(false);
+        return Ok(None);
     }
-    for args in [
-        &["add", "--all", "--"][..],
-        &["commit", "--quiet", "--message", message, "--"][..],
-    ] {
-        let output = Command::new(git)
-            .arg("-C")
-            .arg(store)
-            .args(args)
-            .args(files)
-            .output()?;
-        if !output.status.success() {
-            return Err(String::from_utf8_lossy(&output.stderr).trim().into());
-        }
+    let output = Command::new(git)
+        .arg("-C")
+        .arg(store)
+        .args(["add", "--all", "--"])
+        .args(files)
+        .output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().into());
     }
-    Ok(true)
+    Ok(Some(git))
+}
+
+pub fn commit(git: &Path, store: &Path, files: &[&str], message: &str) -> io::Result<Output> {
+    Command::new(git)
+        .arg("-C")
+        .arg(store)
+        .args(["commit", "--message", message, "--"])
+        .args(files)
+        .output()
 }
 
 #[cfg(test)]
