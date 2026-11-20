@@ -283,7 +283,10 @@ impl App {
             None => Err("password store not found".into()),
         };
         match listed {
-            Ok((list, domain)) => self.account_list.reset(list, domain),
+            Ok(list) => {
+                let domain = password_store::domain(&list, self.page.hostname());
+                self.account_list.reset(list, domain);
+            }
             Err(e) => {
                 self.account_list.reset(Vec::new(), String::new());
                 self.report(e);

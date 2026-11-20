@@ -7,19 +7,20 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::{fs, io};
 
-pub fn list(store: &Path, hostname: &str) -> Result<(Vec<String>, String)> {
+/// The entries, the most relevant to `hostname` first
+pub fn list(store: &Path, hostname: &str) -> Result<Vec<String>> {
     let mut entries = Vec::new();
     walk(store, "", &mut entries, &mut HashSet::new())?;
     entries.sort_by_cached_key(|entry| (Reverse(relevance(entry, hostname)), entry.clone()));
-    let best = entries
-        .first()
-        .map_or(0, |entry| relevance(entry, hostname));
-    Ok((entries, domain(hostname, best)))
+    Ok(entries)
 }
 
-/// The suffix of `hostname` with `labels` labels, or the whole `hostname` if `labels` is 0,
-/// without the `www.` prefix.
-fn domain(hostname: &str, labels: usize) -> String {
+/// The suffix of `hostname` that the first of `entries` matches, or the whole `hostname` if it
+/// matches none, without the `www.` prefix.
+pub fn domain(entries: &[String], hostname: &str) -> String {
+    let labels = entries
+        .first()
+        .map_or(0, |entry| relevance(entry, hostname));
     let domain = if labels == 0 {
         hostname.to_string()
     } else {
@@ -219,13 +220,15 @@ mod tests {
 
     #[test]
     fn domain_of_hostnames() {
-        assert_eq!(domain("accounts.example.org", 2), "example.org");
-        assert_eq!(domain("accounts.example.org", 3), "accounts.example.org");
-        assert_eq!(domain("accounts.example.org", 0), "accounts.example.org");
-        assert_eq!(domain("", 0), "");
-        assert_eq!(domain("www.example.org", 0), "example.org");
-        assert_eq!(domain("www.example.org", 3), "example.org");
-        assert_eq!(domain("www.example.org", 2), "example.org");
+        let domain = |first: &str, hostname| domain(&[first.into()], hostname);
+        assert_eq!(domain("example.org/john", "a.example.org"), "example.org");
+        assert_eq!(domain("a.example.org", "a.example.org"), "a.example.org");
+        assert_eq!(domain("other.org", "a.example.org"), "a.example.org");
+        assert_eq!(domain("john", ""), "");
+        assert_eq!(domain("john", "www.example.org"), "example.org");
+        assert_eq!(domain("www.example.org", "www.example.org"), "example.org");
+        assert_eq!(domain("example.org", "www.example.org"), "example.org");
+        assert_eq!(super::domain(&[], "a.example.org"), "a.example.org");
     }
 
     #[test]
