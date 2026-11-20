@@ -67,7 +67,7 @@ chrome.action.onClicked.addListener(async tab => {
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   const fillMenu = FILL_SUBMENUS.find(menu => menu.id === info.menuItemId)
   if (fillMenu) {
-    detect(tab.id, info.frameId, info.targetElementId ?? null)
+    detectMenuTarget(tab.id, info.frameId, info.targetElementId ?? null)
       .then(({ frameId, result }) => startOrFocus(tab.id, frameId, result, fillMenu.kinds))
       .catch(error => showError(tab.id, error.message))
   } else if (info.menuItemId === FIELD_ICON_MENU) {
@@ -115,10 +115,7 @@ chrome.tabs.onRemoved.addListener(tabId => {
   if (session) endSession(tabId, session)
 })
 
-async function detect(tabId, frameId, targetElementId) {
-  if (frameId !== undefined) {
-    return detectIn({ tabId, frameIds: [frameId] }, targetElementId).then(([result]) => result)
-  }
+async function detect(tabId) {
   let results
   if (await chrome.permissions.contains(ALL_URLS)) {
     results = await detectIn({ tabId, allFrames: true }).catch(() => undefined)
@@ -138,15 +135,15 @@ function watch(tabId, frameId) {
   })
 }
 
-async function detectIn(target, targetElementId) {
+async function detectMenuTarget(tabId, frameId, targetElementId) {
+  const func = targetElementId => globalThis.pass4browser.detectMenuTarget(targetElementId)
+  const [result] = await detectIn({ tabId, frameIds: [frameId] }, func, [targetElementId])
+  return result
+}
+
+async function detectIn(target, func = () => globalThis.pass4browser.detect(null), args = []) {
   await chrome.scripting.executeScript({ target, files: ['page.js'] })
-  return chrome.scripting.executeScript({
-    target,
-    func: targetElementId => targetElementId === undefined
-      ? globalThis.pass4browser.detect(null)
-      : globalThis.pass4browser.detectMenuTarget(targetElementId),
-    args: targetElementId === undefined ? [] : [targetElementId],
-  })
+  return chrome.scripting.executeScript({ target, func, args })
 }
 
 function startOrFocus(tabId, frameId, page, targetKinds = null) {
