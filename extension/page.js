@@ -35,7 +35,7 @@ if (!globalThis.pass4browser) {
   const isLoginType = input => ['text', 'email', 'tel'].includes(input?.type)
   const isPasswordType = input => input?.type === 'password'
 
-  const fillableInputs = (scope, onShadowRoot) => inputsIn(scope, onShadowRoot).filter(isFillable)
+  const fillableInputs = scope => inputsIn(scope).filter(isFillable)
 
   const fieldsAmong = inputs => {
     const password = inputs.find(isPasswordType)
@@ -75,6 +75,22 @@ if (!globalThis.pass4browser) {
     input.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }))
   }
 
+  // Mutations inside shadow roots aren't reported to observers of the document
+  const observe = onChange => {
+    const options = { childList: true, subtree: true, attributes: true }
+    const observeShadowRoots = () => inputsIn(document, root => observer.observe(root, options))
+    let timer
+    const observer = new MutationObserver(() => {
+      timer ??= setTimeout(() => {
+        timer = undefined
+        observeShadowRoots()
+        onChange()
+      }, 200)
+    })
+    observer.observe(document.documentElement, options)
+    observeShadowRoots()
+  }
+
   let anchor
   let watching = false
 
@@ -105,6 +121,7 @@ if (!globalThis.pass4browser) {
     fillableInputs,
     fieldsAmong,
     isPasswordType,
+    observe,
     detect,
 
     detectMenuTarget(targetElementId) {
@@ -141,23 +158,13 @@ if (!globalThis.pass4browser) {
     watch() {
       if (watching) return
       watching = true
-      const options = { childList: true, subtree: true, attributes: true }
       let reportedPage = JSON.stringify(page())
-      let rescanTimer
-      // Mutations inside shadow roots aren't reported to observers of the document
-      const observeShadowRoots = () => inputsIn(document, root => observer.observe(root, options))
-      const observer = new MutationObserver(() => {
-        rescanTimer ??= setTimeout(() => {
-          rescanTimer = undefined
-          observeShadowRoots()
-          const current = JSON.stringify(page())
-          if (current === reportedPage) return
-          reportedPage = current
-          chrome.runtime.sendMessage({ pageChanged: JSON.parse(current) }).catch(() => {})
-        }, 200)
+      observe(() => {
+        const current = JSON.stringify(page())
+        if (current === reportedPage) return
+        reportedPage = current
+        chrome.runtime.sendMessage({ pageChanged: JSON.parse(current) }).catch(() => {})
       })
-      observer.observe(document.documentElement, options)
-      observeShadowRoots()
     },
   }
 }

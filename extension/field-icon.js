@@ -2,8 +2,6 @@ if (!globalThis.pass4browserFieldIcon) {
   globalThis.pass4browserFieldIcon = true
 
   const ICON_SIZE = 18
-  const RESCAN_DELAY_MS = 200
-  const OBSERVER_OPTIONS = { childList: true, subtree: true, attributes: true }
 
   const container = document.createElement('pass4browser-field-icon')
   const shadow = container.attachShadow({ mode: 'closed' })
@@ -102,7 +100,7 @@ if (!globalThis.pass4browserFieldIcon) {
 
   const rescan = () => {
     const { fillableInputs, fieldsAmong, isPasswordType } = globalThis.pass4browser
-    const candidates = fillableInputs(document, root => observer.observe(root, OBSERVER_OPTIONS))
+    const candidates = fillableInputs(document)
     const inputs = new Set([...Object.values(fieldsAmong(candidates)).filter(Boolean), ...candidates.filter(isPasswordType)])
     for (const [input, button] of icons) {
       if (inputs.has(input)) continue
@@ -115,16 +113,6 @@ if (!globalThis.pass4browserFieldIcon) {
     reposition()
   }
 
-  let rescanTimer
-  const scheduleRescan = () => {
-    if (!rescanTimer) {
-      rescanTimer = setTimeout(() => {
-        rescanTimer = undefined
-        rescan()
-      }, RESCAN_DELAY_MS)
-    }
-  }
-
   let repositionFrame
   const scheduleReposition = () => {
     if (!repositionFrame) {
@@ -135,9 +123,7 @@ if (!globalThis.pass4browserFieldIcon) {
     }
   }
 
-  // Mutations inside shadow roots aren't reported to observers of the document
-  const observer = new MutationObserver(scheduleRescan)
-  observer.observe(document.documentElement, OBSERVER_OPTIONS)
+  globalThis.pass4browser.observe(rescan)
   addEventListener('scroll', scheduleReposition, { capture: true, passive: true })
   addEventListener('resize', scheduleReposition, { passive: true })
   rescan()
