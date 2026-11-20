@@ -184,13 +184,13 @@ fn recipients(store: &Path, entry: &str) -> Result<Vec<String>> {
     Err(format!("no .gpg-id in {}", store.display()).into())
 }
 
-/// Stages `files` of the store. `None` if the store isn't a git repository.
-pub fn stage<'a>(git: Option<&'a Path>, store: &Path, files: &[&str]) -> Result<Option<&'a Path>> {
+/// Stages `files` of the store. `false` if the store isn't a git repository.
+pub fn stage(git: Option<&Path>, store: &Path, files: &[&str]) -> Result<bool> {
     let Some(git) = git else {
         return if store.join(".git").exists() {
             Err("the password store is a git repository, but git is not found".into())
         } else {
-            Ok(None)
+            Ok(false)
         };
     };
     let prefix = Command::new(git)
@@ -199,7 +199,7 @@ pub fn stage<'a>(git: Option<&'a Path>, store: &Path, files: &[&str]) -> Result<
         .args(["rev-parse", "--show-prefix"])
         .output()?;
     if !prefix.status.success() || !prefix.stdout.trim_ascii().is_empty() {
-        return Ok(None);
+        return Ok(false);
     }
     let output = Command::new(git)
         .arg("-C")
@@ -210,7 +210,7 @@ pub fn stage<'a>(git: Option<&'a Path>, store: &Path, files: &[&str]) -> Result<
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().into());
     }
-    Ok(Some(git))
+    Ok(true)
 }
 
 pub fn commit(git: &Path, store: &Path, files: &[&str], message: &str) -> io::Result<Output> {

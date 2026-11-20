@@ -472,15 +472,15 @@ impl App {
             let staged = password_store::save(&gpg, &store, old_path.as_deref(), &path, &content)
                 .and_then(|()| password_store::stage(git.as_deref(), &store, &files))
                 .map_err(|e| e.to_string());
-            let git = staged.as_ref().ok().copied().flatten();
+            let commit_with = git.filter(|_| staged == Ok(true));
             let _ = events.send(Event::Saved {
                 path,
                 content,
-                result: staged.map(|git| git.is_some()),
+                result: staged,
             });
             ctx.request_repaint();
-            if let Some(git) = git {
-                let result = password_store::commit(git, &store, &files, &message)
+            if let Some(git) = commit_with {
+                let result = password_store::commit(&git, &store, &files, &message)
                     .map_err(|e| format!("failed to run git: {e}"));
                 let _ = events.send(Event::Committed(result));
                 ctx.request_repaint();
