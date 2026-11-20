@@ -89,6 +89,7 @@ if (!globalThis.pass4browser) {
     const kinds = Object.keys(fields).filter(kind => fields[kind])
     return {
       origin: location.origin,
+      hostname: location.hostname,
       fields: kinds,
       anchor: kinds.find(kind => fields[kind] === element)
         ?? (fields.password && isPasswordType(element) ? 'password' : null),

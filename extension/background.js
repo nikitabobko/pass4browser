@@ -59,8 +59,8 @@ chrome.action.onClicked.addListener(async tab => {
     startOrFocus(tab.id, detected.frameId, detected.result)
   } catch {
     // Pages that extensions can't script, like the browser's own pages, still get the window for copying
-    const origin = tab.url ? new URL(tab.url).origin : 'null'
-    startOrFocus(tab.id, 0, { origin, fields: [], anchor: null })
+    const url = tab.url ? new URL(tab.url) : undefined
+    startOrFocus(tab.id, 0, { origin: url?.origin ?? 'null', hostname: url?.hostname ?? '', fields: [], anchor: null })
   }
 })
 

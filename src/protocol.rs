@@ -27,20 +27,15 @@ impl FieldKind {
 
 #[derive(Deserialize, Clone, PartialEq, Debug)]
 pub struct Page {
+    /// `location.origin`, like `https://accounts.example.org:8443`. Fills go only to this origin,
+    /// so the password never leaks to another site, scheme or port
     pub origin: String,
+    /// `location.hostname`, like `accounts.example.org`. Store entries are ranked by it, and new
+    /// entries are named after it. It could be parsed out of `origin`, but the browser has already
+    /// parsed it
+    pub hostname: String,
     pub fields: Vec<FieldKind>,
     pub anchor: Option<FieldKind>,
-}
-
-impl Page {
-    /// Like `URL.hostname` in JavaScript: IPv6 addresses keep their brackets
-    pub fn hostname(&self) -> &str {
-        let authority = self.origin.split_once("://").map_or("", |(_, rest)| rest);
-        match authority.find(']') {
-            Some(end) if authority.starts_with('[') => &authority[..=end],
-            _ => authority.split(':').next().unwrap_or_default(),
-        }
-    }
 }
 
 #[derive(Deserialize, PartialEq, Debug)]
@@ -146,33 +141,19 @@ mod tests {
     fn page() -> Page {
         Page {
             origin: "https://accounts.example.org".into(),
+            hostname: "accounts.example.org".into(),
             fields: vec![FieldKind::Login, FieldKind::Password],
             anchor: None,
         }
     }
 
     fn page_json() -> Value {
-        json!({ "origin": "https://accounts.example.org", "fields": ["login", "password"], "anchor": null })
-    }
-
-    #[test]
-    fn hostname() {
-        let hostname = |origin: &str| {
-            Page {
-                origin: origin.into(),
-                fields: vec![],
-                anchor: None,
-            }
-            .hostname()
-            .to_string()
-        };
-        assert_eq!(
-            hostname("https://accounts.example.org"),
-            "accounts.example.org"
-        );
-        assert_eq!(hostname("http://localhost:8080"), "localhost");
-        assert_eq!(hostname("http://[::1]:8080"), "[::1]");
-        assert_eq!(hostname("null"), "");
+        json!({
+            "origin": "https://accounts.example.org",
+            "hostname": "accounts.example.org",
+            "fields": ["login", "password"],
+            "anchor": null,
+        })
     }
 
     #[test]

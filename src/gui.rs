@@ -277,12 +277,12 @@ impl App {
 
     fn load_entries(&mut self) {
         let listed = match &self.paths.store {
-            Some(store) => password_store::list(store, self.page.hostname()),
+            Some(store) => password_store::list(store, &self.page.hostname),
             None => Err("password store not found".into()),
         };
         match listed {
             Ok(list) => {
-                let domain = password_store::domain(&list, self.page.hostname());
+                let domain = password_store::domain(&list, &self.page.hostname);
                 self.account_list.reset(list, domain);
             }
             Err(e) => {
@@ -491,7 +491,7 @@ impl App {
     }
 
     fn set_page(&mut self, page: Page) {
-        let rerank = page.hostname() != self.page.hostname();
+        let rerank = page.hostname != self.page.hostname;
         self.page = page;
         if rerank && matches!(self.view, View::AccountList) {
             self.load_entries();
