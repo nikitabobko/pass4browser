@@ -1,5 +1,5 @@
 use super::account::Account;
-use super::account_list::{PathEdit, PathSetting, Paths, footer_panel, path_row};
+use super::account_list::{PathEdit, PathSetting, Paths, display, footer_panel, path_row};
 use super::{
     ACTIONS_GAP, Action, COMMAND_KEY, Labels, actions, cancel_button, cancel_pressed,
     command_pressed, field, primary_button,
@@ -78,7 +78,7 @@ impl EditForm {
                 labels,
                 PathSetting::Git,
                 "git path:",
-                &paths.git,
+                &display(&paths.git),
                 "Edit git path",
             )
         });

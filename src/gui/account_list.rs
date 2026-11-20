@@ -6,6 +6,7 @@ use eframe::egui::{
     RichText, ScrollArea, TextEdit, Ui,
 };
 use egui_material_icons::icons::ICON_EDIT;
+use std::path::PathBuf;
 
 const MAX_SHOWN_ENTRIES: usize = 100;
 const FOOTER_GAP: i8 = 6;
@@ -24,25 +25,27 @@ pub enum PathSetting {
 
 pub struct Paths {
     config: String,
-    gpg: String,
-    store: String,
-    pub git: String,
+    pub gpg: Option<PathBuf>,
+    pub store: Option<PathBuf>,
+    pub git: Option<PathBuf>,
 }
 
 impl Paths {
     pub fn detect(config: &Config) -> Paths {
-        let display = |path: Option<std::path::PathBuf>| {
-            path.map(|path| path.display().to_string())
-                .unwrap_or_default()
-        };
         Paths {
             config: config::path()
                 .map_or_else(|e| e.to_string(), |path| path.display().to_string()),
-            gpg: display(config.detect_gpg()),
-            store: display(config.detect_store()),
-            git: display(config.detect_git()),
+            gpg: config.detect_gpg(),
+            store: config.detect_store(),
+            git: config.detect_git(),
         }
     }
+}
+
+pub fn display(path: &Option<PathBuf>) -> String {
+    path.as_ref()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default()
 }
 
 pub struct PathEdit {
@@ -207,7 +210,7 @@ fn footer(
         labels,
         PathSetting::Gpg,
         "gpg path:",
-        &paths.gpg,
+        &display(&paths.gpg),
         "Edit gpg path",
     );
     let store = path_row(
@@ -216,7 +219,7 @@ fn footer(
         labels,
         PathSetting::Store,
         "pass store:",
-        &paths.store,
+        &display(&paths.store),
         "Edit pass store path",
     );
     action.or(gpg).or(store)

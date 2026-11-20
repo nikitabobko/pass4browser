@@ -25,6 +25,7 @@ use egui_material_icons::icons::{
     ICON_CHECK, ICON_CONTENT_COPY, ICON_VISIBILITY, ICON_VISIBILITY_OFF,
 };
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -278,8 +279,8 @@ impl App {
     }
 
     fn load_entries(&mut self) {
-        let listed = match self.config.detect_store() {
-            Some(store) => password_store::list(&store, self.page.hostname()),
+        let listed = match &self.paths.store {
+            Some(store) => password_store::list(store, self.page.hostname()),
             None => Err("password store not found".into()),
         };
         match listed {
@@ -304,13 +305,20 @@ impl App {
         self.account_list.focus_search();
     }
 
-    fn open(&mut self, path: String, ctx: &egui::Context) {
-        let Some(gpg) = self.config.detect_gpg() else {
+    fn gpg_and_store(&mut self) -> Option<(PathBuf, PathBuf)> {
+        let Some(gpg) = self.paths.gpg.clone() else {
             self.report("gpg not found");
-            return;
+            return None;
         };
-        let Some(store) = self.config.detect_store() else {
+        let Some(store) = self.paths.store.clone() else {
             self.report("password store not found");
+            return None;
+        };
+        Some((gpg, store))
+    }
+
+    fn open(&mut self, path: String, ctx: &egui::Context) {
+        let Some((gpg, store)) = self.gpg_and_store() else {
             return;
         };
         self.decryption += 1;
@@ -445,18 +453,13 @@ impl App {
     }
 
     fn save_edit(&mut self, ctx: &egui::Context) {
+        let Some((gpg, store)) = self.gpg_and_store() else {
+            return;
+        };
+        let git = self.paths.git.clone();
         let View::Edit(_, form) = &mut self.view else {
             return;
         };
-        let Some(gpg) = self.config.detect_gpg() else {
-            self.report("gpg not found");
-            return;
-        };
-        let Some(store) = self.config.detect_store() else {
-            self.report("password store not found");
-            return;
-        };
-        let git = self.config.detect_git();
         let old_path = form.original_path.clone();
         let path = form.path.trim().to_string();
         let content = form.content.clone().map(|mut content| {
