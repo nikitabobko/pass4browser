@@ -709,77 +709,67 @@ impl App {
 struct Window<'a>(&'a mut App);
 
 impl eframe::App for Window<'_> {
-    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        eframe::App::logic(self.0, ctx, frame);
-    }
-
-    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
-        eframe::App::ui(self.0, ui, frame);
-    }
-}
-
-impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        while let Ok(event) = self.events.try_recv() {
-            self.handle(event, ctx);
+        let app = &mut *self.0;
+        while let Ok(event) = app.events.try_recv() {
+            app.handle(event, ctx);
         }
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let app = &mut *self.0;
         let ctx = ui.ctx().clone();
-        if !self.placed {
-            self.placed = true;
-            self.place_window(&ctx);
+        if !app.placed {
+            app.placed = true;
+            app.place_window(&ctx);
         }
-        let escape_closes = matches!(self.view, View::AccountList) && !ctx.any_popup_open();
+        let escape_closes = matches!(app.view, View::AccountList) && !ctx.any_popup_open();
         if ctx.input_mut(|i| {
             (escape_closes && i.key_pressed(Key::Escape))
                 || i.consume_key(Modifiers::COMMAND, Key::W)
         }) {
-            self.close(&ctx);
+            app.close(&ctx);
         }
-        let copied = self.copied(&ctx);
+        let copied = app.copied(&ctx);
         let action = CentralPanel::default()
             .show(ui, |ui| {
-                let editable = matches!(self.view, View::Autofill(_));
+                let editable = matches!(app.view, View::Autofill(_));
                 let edit = ui
                     .horizontal(|ui| {
                         ui.set_min_height(ui.spacing().interact_size.y);
-                        ui.weak(format!("Autofill into {}", self.page.origin));
+                        ui.weak(format!("Autofill into {}", app.page.origin));
                         editable
                             && ui
                                 .with_layout(Layout::right_to_left(Align::Center), edit_button)
                                 .inner
                     })
                     .inner;
-                if !self.notice.is_empty() {
-                    ui.label(&self.notice);
+                if !app.notice.is_empty() {
+                    ui.label(&app.notice);
                 }
                 ui.add_space(4.0);
-                match &mut self.view {
-                    View::AccountList => self.account_list.show(ui, &self.paths, copied),
+                match &mut app.view {
+                    View::AccountList => app.account_list.show(ui, &app.paths, copied),
                     View::Decrypting(path) => decrypting(ui, path),
-                    View::Autofill(account) => {
-                        account.show(ui, self.moved_origin.is_some(), copied)
-                    }
+                    View::Autofill(account) => account.show(ui, app.moved_origin.is_some(), copied),
                     View::Suggester(_, form) => form.show(ui),
-                    View::Edit(_, form) => form.show(ui, &self.paths),
+                    View::Edit(_, form) => form.show(ui, &app.paths),
                     View::Commit(_, view) => view.show(ui),
                 }
                 .or(edit.then_some(Action::Edit))
             })
             .inner;
         if let Some(action) = action {
-            self.apply(action, &ctx);
+            app.apply(action, &ctx);
         }
-        if !self.errors.is_empty()
+        if !app.errors.is_empty()
             && ctx.show_viewport_immediate(
                 ViewportId::from_hash_of("errors"),
-                self.error_viewport.clone(),
-                |ui, _| error_window::show(ui, &self.errors),
+                app.error_viewport.clone(),
+                |ui, _| error_window::show(ui, &app.errors),
             )
         {
-            self.errors.clear();
+            app.errors.clear();
         }
     }
 }
