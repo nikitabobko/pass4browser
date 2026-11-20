@@ -220,8 +220,8 @@ struct App {
     /// The error that ends the session once the window closes
     failure: Option<String>,
     notice: String,
-    last_fill: u64,
-    pending_fill: Option<(u64, FieldKind)>,
+    /// A fill was sent and its result hasn't come back yet
+    pending_fill: bool,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
     /// The field that brings the window back after it closes
@@ -254,8 +254,7 @@ impl App {
             error_viewport,
             failure: None,
             notice: String::new(),
-            last_fill: 0,
-            pending_fill: None,
+            pending_fill: false,
             copied: None,
             placed: false,
             reopen_on: None,
@@ -335,7 +334,7 @@ impl App {
     }
 
     fn autofill(&mut self) {
-        let Some(account) = &self.account else {
+        let Some(account) = self.account.as_ref().filter(|_| !self.pending_fill) else {
             return;
         };
         if let Some(origin) = self.moved_origin.take() {
@@ -347,15 +346,13 @@ impl App {
             Ok(None) => return self.report(format!("The account has no {}", field.name())),
             Err(e) => return self.report(e),
         };
-        self.last_fill += 1;
         let fill = Outgoing::Fill {
-            id: self.last_fill,
             origin: self.fill_origin.clone(),
             field,
             value,
         };
         match send(&fill) {
-            Ok(()) => self.pending_fill = Some((self.last_fill, field)),
+            Ok(()) => self.pending_fill = true,
             Err(e) => self.report(e),
         }
     }
@@ -544,14 +541,10 @@ impl App {
                     ctx.send_viewport_cmd(ViewportCommand::Focus);
                 }
             }
-            Event::Message(Incoming::FillResult { id, outcome }) => {
-                let Some((pending, field)) = self.pending_fill else {
-                    return;
-                };
-                if pending != id {
+            Event::Message(Incoming::FillResult { outcome }) => {
+                if !std::mem::take(&mut self.pending_fill) {
                     return;
                 }
-                self.pending_fill = None;
                 if let FillOutcome::Failed {
                     error_msg,
                     page_origin,
@@ -567,8 +560,8 @@ impl App {
                 let Some(next) = account.next_field() else {
                     return self.close(ctx);
                 };
+                self.notice = format!("Filled the {}", account.field.name());
                 account.field = next;
-                self.notice = format!("Filled the {}", field.name());
                 if !self.page.fields.contains(&next) {
                     self.reopen_on = Some(next);
                     ctx.send_viewport_cmd(ViewportCommand::Close);

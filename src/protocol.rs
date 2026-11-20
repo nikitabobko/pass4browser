@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::io::{self, Read, Write};
 
-pub const VERSION: u64 = 2;
+pub const VERSION: u64 = 3;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -55,7 +55,6 @@ pub enum Incoming {
         focus: bool,
     },
     FillResult {
-        id: u64,
         #[serde(flatten)]
         outcome: FillOutcome,
     },
@@ -84,7 +83,6 @@ pub enum Outgoing {
     },
     Reopened,
     Fill {
-        id: u64,
         origin: String,
         field: FieldKind,
         #[serde(serialize_with = "expose_secret")]
@@ -179,18 +177,18 @@ mod tests {
 
     #[test]
     fn start() {
-        let input = frame(&json!({ "_msg": "start", "v": 2, "page": page_json() }));
+        let input = frame(&json!({ "_msg": "start", "v": 3, "page": page_json() }));
         assert_eq!(read_start(&mut input.as_slice()).unwrap(), page());
     }
 
     #[test]
     fn start_errors() {
-        let input = frame(&json!({ "_msg": "start", "v": 3, "something": "else" }));
+        let input = frame(&json!({ "_msg": "start", "v": 4, "something": "else" }));
         assert_eq!(
             read_start(&mut input.as_slice()).unwrap_err().to_string(),
-            "unsupported protocol version 3, the host speaks 2"
+            "unsupported protocol version 4, the host speaks 3"
         );
-        let input = frame(&json!({ "_msg": "page", "v": 2, "page": page_json(), "focus": true }));
+        let input = frame(&json!({ "_msg": "page", "v": 3, "page": page_json(), "focus": true }));
         assert!(read_start(&mut input.as_slice()).is_err());
         assert!(read_start(&mut [].as_slice()).is_err());
     }
@@ -199,13 +197,13 @@ mod tests {
     fn incoming() {
         let mut input = frame(&json!({ "_msg": "page", "page": page_json(), "focus": true }));
         input.extend(frame(
-            &json!({ "_msg": "fill_result", "id": 1, "outcome": "filled" }),
+            &json!({ "_msg": "fill_result", "outcome": "filled" }),
         ));
         input.extend(frame(
-            &json!({ "_msg": "fill_result", "id": 2, "outcome": "failed", "error_msg": "gone" }),
+            &json!({ "_msg": "fill_result", "outcome": "failed", "error_msg": "gone" }),
         ));
         input.extend(frame(&json!({
-            "_msg": "fill_result", "id": 3, "outcome": "failed", "error_msg": "moved", "page_origin": "https://login.live.com"
+            "_msg": "fill_result", "outcome": "failed", "error_msg": "moved", "page_origin": "https://login.live.com"
         })));
         let mut input = input.as_slice();
         assert_eq!(
@@ -218,14 +216,12 @@ mod tests {
         assert_eq!(
             read::<Incoming>(&mut input).unwrap(),
             Some(Incoming::FillResult {
-                id: 1,
                 outcome: FillOutcome::Filled
             })
         );
         assert_eq!(
             read::<Incoming>(&mut input).unwrap(),
             Some(Incoming::FillResult {
-                id: 2,
                 outcome: FillOutcome::Failed {
                     error_msg: "gone".into(),
                     page_origin: None
@@ -235,7 +231,6 @@ mod tests {
         assert_eq!(
             read::<Incoming>(&mut input).unwrap(),
             Some(Incoming::FillResult {
-                id: 3,
                 outcome: FillOutcome::Failed {
                     error_msg: "moved".into(),
                     page_origin: Some("https://login.live.com".into())
@@ -250,7 +245,6 @@ mod tests {
     fn outgoing() {
         let mut output = Vec::new();
         let fill = Outgoing::Fill {
-            id: 1,
             origin: "https://example.org".into(),
             field: FieldKind::Password,
             value: Secret::new("hunter2".into()),
@@ -262,7 +256,7 @@ mod tests {
         assert_eq!(
             read::<Value>(&mut output).unwrap(),
             Some(
-                json!({ "_msg": "fill", "id": 1, "origin": "https://example.org", "field": "password", "value": "hunter2" })
+                json!({ "_msg": "fill", "origin": "https://example.org", "field": "password", "value": "hunter2" })
             )
         );
         assert_eq!(

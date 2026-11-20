@@ -1,5 +1,5 @@
 const HOST_NAME = 'pass4browser'
-const PROTOCOL_VERSION = 2
+const PROTOCOL_VERSION = 3
 const ALL_URLS = { origins: ['<all_urls>'] }
 const FIELD_ICON_SCRIPT = 'field-icon'
 const FIELD_ICON_MENU = 'field-icon'
@@ -229,7 +229,7 @@ async function onHostMessage(tabId, session, message) {
       stopCountdown(tabId, session)
       return
     case 'fill': {
-      const { id, origin, field, value } = message
+      const { origin, field, value } = message
       const result = await fill(tabId, session.frameId, origin, field, value, session.targetKinds)
       if (sessions.get(tabId) !== session) return
       if (result.outcome === 'filled') {
@@ -240,7 +240,7 @@ async function onHostMessage(tabId, session, message) {
           return
         }
       }
-      session.port.postMessage({ _msg: 'fill_result', id, ...result })
+      session.port.postMessage({ _msg: 'fill_result', ...result })
     }
   }
 }
