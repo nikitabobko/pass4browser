@@ -324,6 +324,7 @@ impl App {
             return;
         };
         self.fill_origin = self.page.origin.clone();
+        self.moved_origin = None;
         self.view = View::Decrypting(path.clone());
         let events = self.events_tx.clone();
         let ctx = ctx.clone();
@@ -334,11 +335,11 @@ impl App {
         });
     }
 
-    fn autofill(&mut self, moved_origin: Option<String>) {
+    fn autofill(&mut self) {
         let Some(account) = &self.account else {
             return;
         };
-        if let Some(origin) = moved_origin {
+        if let Some(origin) = self.moved_origin.take() {
             self.fill_origin = origin;
         }
         let field = account.field;
@@ -362,7 +363,6 @@ impl App {
 
     fn apply(&mut self, action: Action, ctx: &egui::Context) {
         self.notice.clear();
-        let moved_origin = self.moved_origin.take();
         match action {
             Action::Open(path) => self.open(path, ctx),
             Action::Back => {
@@ -373,7 +373,7 @@ impl App {
                     _ => return self.show_account_list(),
                 }
             }
-            Action::Autofill => self.autofill(moved_origin),
+            Action::Autofill => self.autofill(),
             Action::ConfigureSuggester => {
                 let form = SuggesterForm::new(&self.config.default_login_suggester);
                 self.view = View::Suggester(form);
@@ -417,6 +417,7 @@ impl App {
             }
             Action::AddAccount => {
                 self.fill_origin = self.page.origin.clone();
+                self.moved_origin = None;
                 self.account = None;
                 let form = EditForm::new_account(self.account_list.domain().to_string());
                 self.view = View::Edit(form);
