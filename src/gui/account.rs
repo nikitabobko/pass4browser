@@ -130,7 +130,7 @@ impl Account {
         copied: Option<&'static str>,
     ) -> Option<Action> {
         let mut action = if cancel_pressed(ui) {
-            Some(Action::ShowAccountList)
+            Some(Action::Back)
         } else if command_pressed(ui, Key::E) {
             Some(Action::Edit)
         } else {
@@ -159,7 +159,7 @@ impl Account {
                 action = Some(Action::Autofill);
             }
             if cancel_button(ui).clicked() {
-                action = Some(Action::ShowAccountList);
+                action = Some(Action::Back);
             }
         });
         action

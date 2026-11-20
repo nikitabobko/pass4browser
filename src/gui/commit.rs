@@ -12,7 +12,7 @@ pub struct CommitView {
 impl CommitView {
     pub fn show(&self, ui: &mut Ui) -> Option<Action> {
         let done = self.exit_code.is_some();
-        let mut action = (done && submit_pressed(ui)).then_some(Action::FinishCommit);
+        let mut action = (done && submit_pressed(ui)).then_some(Action::Back);
 
         ui.horizontal(|ui| {
             ui.label("git commit exit code:");
@@ -33,7 +33,7 @@ impl CommitView {
         actions(ui, |ui| {
             ui.add_enabled_ui(done, |ui| {
                 if primary_button(ui, "Done", "Enter").clicked() {
-                    action = Some(Action::FinishCommit);
+                    action = Some(Action::Back);
                 }
             });
         });

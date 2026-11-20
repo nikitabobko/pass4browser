@@ -177,31 +177,29 @@ fn spawn_stdin_reader(ctx: egui::Context, events: Sender<Event>) {
 
 pub enum Action {
     Open(String),
-    ShowAccountList,
+    Back,
     Autofill,
     ConfigureSuggester,
     SaveSuggester(LoginSuggester),
-    CancelSuggester,
     SetPath(PathSetting, String),
     CopyNonSecret(&'static str, String),
     CopySecret(&'static str, Secret),
     Edit,
     AddAccount,
-    CancelEdit,
     SaveEdit,
-    FinishCommit,
     Error(String),
 }
 
+#[derive(Default)]
 enum View {
+    #[default]
     AccountList,
     Decrypting(String),
-    Autofill(Account),
-    Suggester(Account, SuggesterForm),
-    /// The entry to return to on Cancel, `None` when adding an account
-    Edit(Option<Account>, EditForm),
-    /// The view to return to on Done
-    Commit(Box<View>, CommitView),
+    Autofill,
+    Suggester(SuggesterForm),
+    Edit(EditForm),
+    /// The form to return to on Done
+    Commit(EditForm, CommitView),
 }
 
 struct App {
@@ -214,6 +212,8 @@ struct App {
     events_tx: Sender<Event>,
     events: Receiver<Event>,
     account_list: AccountList,
+    /// The decrypted entry, `None` before one is opened and when adding an account
+    account: Option<Account>,
     view: View,
     errors: Vec<String>,
     error_viewport: ViewportBuilder,
@@ -250,6 +250,7 @@ impl App {
             events_tx,
             events,
             account_list: AccountList::default(),
+            account: None,
             view: View::AccountList,
             errors: Vec::new(),
             error_viewport,
@@ -301,6 +302,7 @@ impl App {
 
     fn show_account_list(&mut self) {
         self.decryption += 1;
+        self.account = None;
         self.view = View::AccountList;
         self.account_list.focus_search();
     }
@@ -335,7 +337,7 @@ impl App {
     }
 
     fn autofill(&mut self, moved_origin: Option<String>) {
-        let View::Autofill(account) = &self.view else {
+        let Some(account) = &self.account else {
             return;
         };
         if let Some(origin) = moved_origin {
@@ -365,29 +367,23 @@ impl App {
         let moved_origin = self.moved_origin.take();
         match action {
             Action::Open(path) => self.open(path, ctx),
-            Action::ShowAccountList => self.show_account_list(),
-            Action::Autofill => self.autofill(moved_origin),
-            Action::ConfigureSuggester => {
-                if let View::Autofill(account) =
-                    std::mem::replace(&mut self.view, View::AccountList)
-                {
-                    let form = SuggesterForm::new(&self.config.default_login_suggester);
-                    self.view = View::Suggester(account, form);
+            Action::Back => {
+                self.view = match std::mem::take(&mut self.view) {
+                    View::Suggester(_) => View::Autofill,
+                    View::Edit(_) if self.account.is_some() => View::Autofill,
+                    View::Commit(form, _) => View::Edit(form),
+                    _ => return self.show_account_list(),
                 }
             }
-            Action::CancelSuggester => {
-                if let View::Suggester(account, _) =
-                    std::mem::replace(&mut self.view, View::AccountList)
-                {
-                    self.view = View::Autofill(account);
-                }
+            Action::Autofill => self.autofill(moved_origin),
+            Action::ConfigureSuggester => {
+                let form = SuggesterForm::new(&self.config.default_login_suggester);
+                self.view = View::Suggester(form);
             }
             Action::SaveSuggester(suggester) => {
                 self.config.default_login_suggester = suggester;
                 self.save_config();
-                if let View::Suggester(account, _) =
-                    std::mem::replace(&mut self.view, View::AccountList)
-                {
+                if let Some(account) = self.account.take() {
                     let field = account.field;
                     let mut account = Account::new(
                         account.path,
@@ -395,8 +391,9 @@ impl App {
                         &self.config.default_login_suggester,
                     );
                     account.field = field;
-                    self.view = View::Autofill(account);
+                    self.account = Some(account);
                 }
+                self.view = View::Autofill;
             }
             Action::SetPath(setting, value) => {
                 let value = (!value.is_empty()).then(|| value.into());
@@ -416,31 +413,17 @@ impl App {
             }
             Action::CopySecret(key, text) => self.record_copy(key, clipboard::copy_secret(&text)),
             Action::Edit => {
-                if let View::Autofill(account) =
-                    std::mem::replace(&mut self.view, View::AccountList)
-                {
-                    let form = EditForm::new(&account);
-                    self.view = View::Edit(Some(account), form);
+                if let Some(account) = &self.account {
+                    self.view = View::Edit(EditForm::new(account));
                 }
             }
             Action::AddAccount => {
                 self.fill_origin = self.page.origin.clone();
+                self.account = None;
                 let form = EditForm::new_account(self.account_list.domain().to_string());
-                self.view = View::Edit(None, form);
+                self.view = View::Edit(form);
             }
-            Action::CancelEdit => match std::mem::replace(&mut self.view, View::AccountList) {
-                View::Edit(Some(account), _) => self.view = View::Autofill(account),
-                View::Edit(None, _) => self.show_account_list(),
-                view => self.view = view,
-            },
             Action::SaveEdit => self.save_edit(ctx),
-            Action::FinishCommit => {
-                if let View::Commit(previous, _) =
-                    std::mem::replace(&mut self.view, View::AccountList)
-                {
-                    self.view = *previous;
-                }
-            }
             Action::Error(error) => self.report(error),
         }
     }
@@ -457,7 +440,7 @@ impl App {
             return;
         };
         let git = self.paths.git.clone();
-        let View::Edit(_, form) = &mut self.view else {
+        let View::Edit(form) = &mut self.view else {
             return;
         };
         let old_path = form.original_path.clone();
@@ -578,7 +561,7 @@ impl App {
                     self.moved_origin = page_origin;
                     return;
                 }
-                let View::Autofill(account) = &mut self.view else {
+                let (View::Autofill, Some(account)) = (&self.view, &mut self.account) else {
                     return self.close(ctx);
                 };
                 let Some(next) = account.next_field() else {
@@ -598,18 +581,21 @@ impl App {
                 if decryption != self.decryption {
                     return;
                 }
-                let View::Decrypting(path) = std::mem::replace(&mut self.view, View::AccountList)
-                else {
+                let View::Decrypting(path) = &self.view else {
                     return;
                 };
                 match result {
                     Ok(plaintext) => {
-                        let account =
-                            Account::new(path, plaintext, &self.config.default_login_suggester);
+                        let account = Account::new(
+                            path.clone(),
+                            plaintext,
+                            &self.config.default_login_suggester,
+                        );
                         if let Some(e) = account.otp_error() {
                             self.report(e);
                         }
-                        self.view = View::Autofill(account.with_first_field(&self.page));
+                        self.account = Some(account.with_first_field(&self.page));
+                        self.view = View::Autofill;
                     }
                     Err(e) => {
                         self.report(e);
@@ -622,7 +608,7 @@ impl App {
                 content,
                 result,
             } => {
-                let View::Edit(edited, form) = &mut self.view else {
+                let View::Edit(form) = &mut self.view else {
                     return;
                 };
                 match result {
@@ -632,19 +618,19 @@ impl App {
                             content,
                             &self.config.default_login_suggester,
                         );
-                        match edited {
+                        match &self.account {
                             Some(edited) => account.field = edited.field,
                             None => account = account.with_first_field(&self.page),
                         }
                         let otp_error = account.otp_error();
+                        self.account = Some(account);
                         if committing {
                             form.original_path = Some(path);
                             form.saving = false;
-                            *edited = Some(account);
-                            let previous = std::mem::replace(&mut self.view, View::AccountList);
-                            self.view = View::Commit(Box::new(previous), CommitView::default());
+                            let form = std::mem::take(form);
+                            self.view = View::Commit(form, CommitView::default());
                         } else {
-                            self.view = View::Autofill(account);
+                            self.view = View::Autofill;
                             self.notice = "Saved. The password store is not a git repository, so nothing was committed".into();
                         }
                         if let Some(e) = otp_error {
@@ -659,7 +645,7 @@ impl App {
                 }
             }
             Event::Committed(result) => {
-                let View::Commit(previous, view) = &mut self.view else {
+                let View::Commit(form, view) = &mut self.view else {
                     return;
                 };
                 match result {
@@ -673,7 +659,7 @@ impl App {
                         view.stderr = String::from_utf8_lossy(&output.stderr).into_owned();
                     }
                     Err(e) => {
-                        self.view = std::mem::replace(&mut **previous, View::AccountList);
+                        self.view = View::Edit(std::mem::take(form));
                         self.report(e);
                     }
                 }
@@ -736,7 +722,7 @@ impl eframe::App for Window<'_> {
         let copied = app.copied(&ctx);
         let action = CentralPanel::default()
             .show(ui, |ui| {
-                let editable = matches!(app.view, View::Autofill(_));
+                let editable = matches!(app.view, View::Autofill);
                 let edit = ui
                     .horizontal(|ui| {
                         ui.set_min_height(ui.spacing().interact_size.y);
@@ -754,9 +740,12 @@ impl eframe::App for Window<'_> {
                 match &mut app.view {
                     View::AccountList => app.account_list.show(ui, &app.paths, copied),
                     View::Decrypting(path) => decrypting(ui, path),
-                    View::Autofill(account) => account.show(ui, app.moved_origin.is_some(), copied),
-                    View::Suggester(_, form) => form.show(ui),
-                    View::Edit(_, form) => form.show(ui, &app.paths),
+                    View::Autofill => app
+                        .account
+                        .as_mut()
+                        .and_then(|account| account.show(ui, app.moved_origin.is_some(), copied)),
+                    View::Suggester(form) => form.show(ui),
+                    View::Edit(form) => form.show(ui, &app.paths),
                     View::Commit(_, view) => view.show(ui),
                 }
                 .or(edit.then_some(Action::Edit))
@@ -805,10 +794,10 @@ fn decrypting(ui: &mut Ui, path: &str) -> Option<Action> {
         ui.spinner();
         ui.label(format!("Waiting for gpg decryption of {path}"));
     });
-    let mut action = cancel_pressed(ui).then_some(Action::ShowAccountList);
+    let mut action = cancel_pressed(ui).then_some(Action::Back);
     actions(ui, |ui| {
         if cancel_button(ui).clicked() {
-            action = Some(Action::ShowAccountList);
+            action = Some(Action::Back);
         }
     });
     action

@@ -10,6 +10,7 @@ use eframe::egui::{Align, Button, Key, Layout, ScrollArea, TextEdit, TextStyle, 
 
 const FOOTER_SPACER: f32 = 8.0;
 
+#[derive(Default)]
 pub struct EditForm {
     /// `None` for a new account
     pub original_path: Option<String>,
@@ -62,7 +63,7 @@ impl EditForm {
         let mut action = None;
         if !self.saving {
             if cancel_pressed(ui) {
-                action = Some(Action::CancelEdit);
+                action = Some(Action::Back);
             } else if command_pressed(ui, Key::R) {
                 action = self.regenerate_first_line();
             } else if command_pressed(ui, Key::Enter) {
@@ -127,7 +128,7 @@ impl EditForm {
                     action = Some(Action::SaveEdit);
                 }
                 if cancel_button(ui).clicked() {
-                    action = Some(Action::CancelEdit);
+                    action = Some(Action::Back);
                 }
                 if self.saving {
                     ui.spinner();

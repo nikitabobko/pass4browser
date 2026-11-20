@@ -89,7 +89,7 @@ impl SuggesterForm {
 
     pub fn show(&mut self, ui: &mut Ui) -> Option<Action> {
         let mut action = if cancel_pressed(ui) {
-            Some(Action::CancelSuggester)
+            Some(Action::Back)
         } else {
             (submit_pressed(ui) && !ui.ctx().any_popup_open())
                 .then(|| Action::SaveSuggester(self.suggester()))
@@ -120,7 +120,7 @@ impl SuggesterForm {
                 action = Some(Action::SaveSuggester(self.suggester()));
             }
             if cancel_button(ui).clicked() {
-                action = Some(Action::CancelSuggester);
+                action = Some(Action::Back);
             }
         });
         action
