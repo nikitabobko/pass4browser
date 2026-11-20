@@ -104,7 +104,6 @@ if (!globalThis.pass4browser) {
     fillableInputs,
     fieldsAmong,
     isPasswordType,
-    page,
     detect,
 
     detectMenuTarget(targetElementId) {

@@ -14,7 +14,6 @@ use egui_material_icons::icons::ICON_SETTINGS;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MIN_RAW_HEIGHT: f32 = 80.0;
-const AUTOFILL_PASSWORD: &str = "Autofill password";
 const FIELDS: [FieldKind; 3] = [FieldKind::Login, FieldKind::Password, FieldKind::Otp];
 
 pub struct Account {
@@ -139,7 +138,7 @@ impl Account {
         };
         let (label, autofill) = match self.field {
             FieldKind::Login => ("login:", "Autofill login"),
-            FieldKind::Password => ("password:", AUTOFILL_PASSWORD),
+            FieldKind::Password => ("password:", "Autofill password"),
             FieldKind::Otp => ("otp:", "Autofill OTP"),
         };
         let labels = Labels::new(ui, &[label, "raw:"]);
@@ -219,27 +218,22 @@ impl Account {
         copied: Option<&'static str>,
     ) -> Option<Action> {
         let now = now();
-        let otp = self.otp(now.as_secs());
-        if let Some(Ok((_, expires_at))) = &otp {
+        let otp = self.otp(now.as_secs())?;
+        if let Ok((_, expires_at)) = &otp {
             ui.ctx()
                 .request_repaint_after(Duration::from_secs(*expires_at).saturating_sub(now));
         }
         let mut action = None;
         labels.row(ui, "otp:", |ui| match &otp {
-            Some(Ok((code, _))) => {
+            Ok((code, _)) => {
                 if copy_button(ui, "otp", copied, "Copy OTP code") {
                     action = Some(Action::CopySecret("otp", code.clone()));
                 }
                 ui.add(field(&mut code.expose_secret().as_str()).font(TextStyle::Monospace));
             }
-            Some(Err(_)) => {
+            Err(_) => {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.weak("invalid")
-                });
-            }
-            None => {
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.weak("not presented")
                 });
             }
         });

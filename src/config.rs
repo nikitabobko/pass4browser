@@ -64,7 +64,6 @@ impl Config {
     }
 
     pub fn save(&self) -> Result {
-        self.validate()?;
         let path = path()?;
         fs::create_dir_all(path.parent().unwrap())?;
         fs::write(

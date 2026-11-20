@@ -6,9 +6,8 @@ use super::{
 };
 use crate::generate_password;
 use crate::secret::Secret;
-use eframe::egui::{Align, Button, Id, Key, Layout, ScrollArea, TextEdit, TextStyle, Ui, vec2};
+use eframe::egui::{Align, Button, Key, Layout, ScrollArea, TextEdit, TextStyle, Ui, vec2};
 
-const SAVE: &str = "Save & commit";
 const FOOTER_SPACER: f32 = 8.0;
 
 pub struct EditForm {
@@ -60,7 +59,6 @@ impl EditForm {
     }
 
     pub fn show(&mut self, ui: &mut Ui, paths: &Paths) -> Option<Action> {
-        let content_id = Id::unique("edit-content");
         let mut action = None;
         if !self.saving {
             if cancel_pressed(ui) {
@@ -114,7 +112,6 @@ impl EditForm {
             .auto_shrink(false)
             .show(ui, |ui| {
                 let content = TextEdit::multiline(self.content.expose_secret_mut())
-                    .id(content_id)
                     .font(TextStyle::Monospace)
                     .desired_width(f32::INFINITY)
                     .min_size(vec2(0.0, height));
@@ -126,17 +123,15 @@ impl EditForm {
 
         actions(ui, |ui| {
             ui.add_enabled_ui(!self.saving, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if primary_button(ui, SAVE, &format!("{COMMAND_KEY}+Enter")).clicked() {
-                        action = Some(Action::SaveEdit);
-                    }
-                    if cancel_button(ui).clicked() {
-                        action = Some(Action::CancelEdit);
-                    }
-                    if self.saving {
-                        ui.spinner();
-                    }
-                });
+                if primary_button(ui, "Save & commit", &format!("{COMMAND_KEY}+Enter")).clicked() {
+                    action = Some(Action::SaveEdit);
+                }
+                if cancel_button(ui).clicked() {
+                    action = Some(Action::CancelEdit);
+                }
+                if self.saving {
+                    ui.spinner();
+                }
             });
         });
         action.or(git_action)

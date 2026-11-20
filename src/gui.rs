@@ -877,10 +877,6 @@ impl Labels {
 
 fn actions(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     ui.add_space(ACTIONS_GAP);
-    right_aligned(ui, add_contents);
-}
-
-fn right_aligned(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
     ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), add_contents);
 }
