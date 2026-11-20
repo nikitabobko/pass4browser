@@ -190,9 +190,7 @@ pub fn stage(git: Option<&Path>, store: &Path, files: &[&str]) -> Result<bool> {
         return Ok(false);
     }
     let git = git.ok_or("the password store is a git repository, but git is not found")?;
-    let output = Command::new(git)
-        .arg("-C")
-        .arg(store)
+    let output = git_in(git, store)
         .args(["add", "--all", "--"])
         .args(files)
         .output()?;
@@ -203,12 +201,16 @@ pub fn stage(git: Option<&Path>, store: &Path, files: &[&str]) -> Result<bool> {
 }
 
 pub fn commit(git: &Path, store: &Path, files: &[&str], message: &str) -> io::Result<Output> {
-    Command::new(git)
-        .arg("-C")
-        .arg(store)
+    git_in(git, store)
         .args(["commit", "--message", message, "--"])
         .args(files)
         .output()
+}
+
+fn git_in(git: &Path, store: &Path) -> Command {
+    let mut command = Command::new(git);
+    command.arg("-C").arg(store);
+    command
 }
 
 #[cfg(test)]
