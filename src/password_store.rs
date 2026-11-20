@@ -48,6 +48,9 @@ fn walk(
         let Ok(name) = dir_entry.file_name().into_string() else {
             continue;
         };
+        if name.starts_with('.') {
+            continue;
+        }
         if dir_entry.path().is_dir() {
             walk(
                 &dir_entry.path(),
