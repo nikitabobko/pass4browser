@@ -56,52 +56,51 @@ impl LoginSuggester {
         ]
     }
 
+    pub fn fallback_login(&self) -> &str {
+        match self {
+            Self::FileName => "",
+            Self::ParentDirName { fallback_login }
+            | Self::FieldByKey { fallback_login, .. }
+            | Self::SecondLine { fallback_login, .. } => fallback_login,
+        }
+    }
+
     /// `lines` are the lines of the decrypted file, the password line included
     pub fn suggest(&self, entry: &str, lines: &Secret<Vec<&str>>) -> Option<Secret> {
         lines
             .as_ref()
             .map(|lines| {
                 let mut components = entry.rsplit('/');
-                let (found, fallback_login) = match self {
-                    Self::FileName => (components.next(), ""),
-                    Self::ParentDirName { fallback_login } => {
-                        (components.nth(1), fallback_login.as_str())
-                    }
-                    Self::FieldByKey {
-                        keys,
-                        fallback_login,
-                    } => {
+                let found = match self {
+                    Self::FileName => components.next(),
+                    Self::ParentDirName { .. } => components.nth(1),
+                    Self::FieldByKey { keys, .. } => {
                         let fields: Vec<_> = lines
                             .iter()
                             .skip(1)
                             .filter_map(|line| line.split_once(':'))
                             .collect();
-                        let found = keys.iter().find_map(|key| {
+                        keys.iter().find_map(|key| {
                             fields
                                 .iter()
                                 .find(|(field_key, _)| field_key.trim().eq_ignore_ascii_case(key))
                                 .map(|(_, value)| *value)
-                        });
-                        (found, fallback_login.as_str())
+                        })
                     }
-                    Self::SecondLine {
-                        format,
-                        fallback_login,
-                    } => {
+                    Self::SecondLine { format, .. } => {
                         let line = lines
                             .get(1)
                             .copied()
                             .filter(|line| !line.starts_with("otpauth://"));
-                        let found = line.map(|line| match format {
+                        line.map(|line| match format {
                             LineFormat::Verbatim => line,
                             LineFormat::KeyValue => {
                                 line.split_once(':').map_or(line, |(_, value)| value)
                             }
-                        });
-                        (found, fallback_login.as_str())
+                        })
                     }
                 };
-                [found.unwrap_or_default().trim(), fallback_login]
+                [found.unwrap_or_default().trim(), self.fallback_login()]
                     .into_iter()
                     .find(|login| !login.is_empty())
                     .map(String::from)

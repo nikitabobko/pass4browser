@@ -36,33 +36,21 @@ pub struct SuggesterForm {
 
 impl SuggesterForm {
     pub fn new(suggester: &LoginSuggester) -> SuggesterForm {
-        let (kind, keys, format, fallback_login) = match suggester {
-            LoginSuggester::FileName => (Kind::FileName, &[][..], LineFormat::default(), ""),
-            LoginSuggester::ParentDirName { fallback_login } => (
-                Kind::ParentDirName,
-                &[][..],
-                LineFormat::default(),
-                fallback_login.as_str(),
-            ),
-            LoginSuggester::FieldByKey {
-                keys,
-                fallback_login,
-            } => (
-                Kind::FieldByKey,
-                keys.as_slice(),
-                LineFormat::default(),
-                fallback_login.as_str(),
-            ),
-            LoginSuggester::SecondLine {
-                format,
-                fallback_login,
-            } => (Kind::SecondLine, &[][..], *format, fallback_login.as_str()),
+        let (kind, keys, format) = match suggester {
+            LoginSuggester::FileName => (Kind::FileName, String::new(), LineFormat::default()),
+            LoginSuggester::ParentDirName { .. } => {
+                (Kind::ParentDirName, String::new(), LineFormat::default())
+            }
+            LoginSuggester::FieldByKey { keys, .. } => {
+                (Kind::FieldByKey, keys.join(", "), LineFormat::default())
+            }
+            LoginSuggester::SecondLine { format, .. } => (Kind::SecondLine, String::new(), *format),
         };
         SuggesterForm {
             kind,
-            keys: keys.join(", "),
+            keys,
             format,
-            fallback_login: fallback_login.to_string(),
+            fallback_login: suggester.fallback_login().to_string(),
         }
     }
 
