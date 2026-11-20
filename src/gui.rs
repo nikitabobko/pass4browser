@@ -832,25 +832,17 @@ fn key_hint_label(ui: &Ui, text: &str, key: &str, color: Color32, key_color: Col
     label
 }
 
-/// The button of `key`. It is as wide as `widest_text` would make it, so that it doesn't jump
-/// when `text` changes
-fn primary_button(ui: &mut Ui, text: &str, widest_text: &str, key: &str) -> Response {
+fn primary_button(ui: &mut Ui, text: &str, key: &str) -> Response {
     let selection = ui.visuals().selection;
     let color = selection.stroke.color;
-    let label = |text| key_hint_label(ui, text, key, color, color.gamma_multiply(0.6));
-    let widest = WidgetText::from(label(widest_text))
-        .into_galley(
-            ui,
-            Some(TextWrapMode::Extend),
-            f32::INFINITY,
-            TextStyle::Button,
-        )
-        .size()
-        .x;
-    let min_size = vec2(widest + 2.0 * ui.spacing().button_padding.x, 0.0);
-    let button = Button::new(label(text))
-        .fill(selection.bg_fill)
-        .min_size(min_size);
+    let button = Button::new(key_hint_label(
+        ui,
+        text,
+        key,
+        color,
+        color.gamma_multiply(0.6),
+    ))
+    .fill(selection.bg_fill);
     ui.add(button)
 }
 

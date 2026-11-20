@@ -127,7 +127,7 @@ impl EditForm {
         actions(ui, |ui| {
             ui.add_enabled_ui(!self.saving, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if primary_button(ui, SAVE, SAVE, &format!("{COMMAND_KEY}+Enter")).clicked() {
+                    if primary_button(ui, SAVE, &format!("{COMMAND_KEY}+Enter")).clicked() {
                         action = Some(Action::SaveEdit);
                     }
                     if cancel_button(ui).clicked() {

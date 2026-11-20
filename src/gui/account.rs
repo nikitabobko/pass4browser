@@ -156,7 +156,7 @@ impl Account {
         .or(action);
         self.show_raw(ui, labels);
         actions(ui, |ui| {
-            if primary_button(ui, autofill, AUTOFILL_PASSWORD, "Enter").clicked() {
+            if primary_button(ui, autofill, "Enter").clicked() {
                 action = Some(Action::Autofill);
             }
             if cancel_button(ui).clicked() {
