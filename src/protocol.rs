@@ -15,6 +15,16 @@ pub enum FieldKind {
     Otp,
 }
 
+impl FieldKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            FieldKind::Login => "login",
+            FieldKind::Password => "password",
+            FieldKind::Otp => "OTP",
+        }
+    }
+}
+
 #[derive(Deserialize, Clone, PartialEq, Debug)]
 pub struct Page {
     pub origin: String,

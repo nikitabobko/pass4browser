@@ -136,16 +136,16 @@ impl Account {
         } else {
             submit_pressed(ui).then_some(Action::Autofill)
         };
-        let (label, autofill) = match self.field {
-            FieldKind::Login => ("login:", "Autofill login"),
-            FieldKind::Password => ("password:", "Autofill password"),
-            FieldKind::Otp => ("otp:", "Autofill OTP"),
+        let label = match self.field {
+            FieldKind::Login => "login:",
+            FieldKind::Password => "password:",
+            FieldKind::Otp => "otp:",
         };
         let labels = Labels::new(ui, &[label, "raw:"]);
         let autofill = if origin_moved {
-            "Autofill anyway"
+            "Autofill anyway".to_string()
         } else {
-            autofill
+            format!("Autofill {}", self.field.name())
         };
         action = match self.field {
             FieldKind::Login => self.show_login(ui, labels),
@@ -155,7 +155,7 @@ impl Account {
         .or(action);
         self.show_raw(ui, labels);
         actions(ui, |ui| {
-            if primary_button(ui, autofill, "Enter").clicked() {
+            if primary_button(ui, &autofill, "Enter").clicked() {
                 action = Some(Action::Autofill);
             }
             if cancel_button(ui, "Cancel").clicked() {

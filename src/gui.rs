@@ -345,7 +345,7 @@ impl App {
         let field = account.field;
         let value = match account.value() {
             Ok(Some(value)) => value,
-            Ok(None) => return self.report(format!("The account has no {}", field_name(field))),
+            Ok(None) => return self.report(format!("The account has no {}", field.name())),
             Err(e) => return self.report(e),
         };
         self.last_fill += 1;
@@ -569,7 +569,7 @@ impl App {
                     return self.close(ctx);
                 };
                 account.field = next;
-                self.notice = format!("Filled the {}", field_name(field));
+                self.notice = format!("Filled the {}", field.name());
                 if !self.page.fields.contains(&next) {
                     self.reopen_on = Some(next);
                     ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -768,14 +768,6 @@ impl eframe::App for ErrorWindow<'_> {
         if error_window::show(ui, self.0) {
             ui.ctx().send_viewport_cmd(ViewportCommand::Close);
         }
-    }
-}
-
-fn field_name(field: FieldKind) -> &'static str {
-    match field {
-        FieldKind::Login => "login",
-        FieldKind::Password => "password",
-        FieldKind::Otp => "OTP",
     }
 }
 
