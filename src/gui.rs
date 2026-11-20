@@ -144,7 +144,7 @@ enum Event {
     Disconnected,
     ReadFailed(String),
     Decrypted {
-        decryption: u64,
+        path: String,
         result: std::result::Result<Secret, String>,
     },
     Saved {
@@ -220,7 +220,6 @@ struct App {
     /// The error that ends the session once the window closes
     failure: Option<String>,
     notice: String,
-    decryption: u64,
     last_fill: u64,
     pending_fill: Option<(u64, FieldKind)>,
     copied: Option<(&'static str, Instant)>,
@@ -256,7 +255,6 @@ impl App {
             error_viewport,
             failure: None,
             notice: String::new(),
-            decryption: 0,
             last_fill: 0,
             pending_fill: None,
             copied: None,
@@ -301,7 +299,6 @@ impl App {
     }
 
     fn show_account_list(&mut self) {
-        self.decryption += 1;
         self.account = None;
         self.view = View::AccountList;
         self.account_list.focus_search();
@@ -323,15 +320,13 @@ impl App {
         let Some((gpg, store)) = self.gpg_and_store() else {
             return;
         };
-        self.decryption += 1;
-        let decryption = self.decryption;
         self.fill_origin = self.page.origin.clone();
         self.view = View::Decrypting(path.clone());
         let events = self.events_tx.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
             let result = password_store::decrypt(&gpg, &store, &path).map_err(|e| e.to_string());
-            let _ = events.send(Event::Decrypted { decryption, result });
+            let _ = events.send(Event::Decrypted { path, result });
             ctx.request_repaint();
         });
     }
@@ -577,20 +572,14 @@ impl App {
             Event::Message(Incoming::Start { .. }) => self.fail(UNEXPECTED_START, ctx),
             Event::ReadFailed(e) => self.fail(e, ctx),
             Event::Disconnected => self.close(ctx),
-            Event::Decrypted { decryption, result } => {
-                if decryption != self.decryption {
+            Event::Decrypted { path, result } => {
+                if !matches!(&self.view, View::Decrypting(waiting) if *waiting == path) {
                     return;
                 }
-                let View::Decrypting(path) = &self.view else {
-                    return;
-                };
                 match result {
                     Ok(plaintext) => {
-                        let account = Account::new(
-                            path.clone(),
-                            plaintext,
-                            &self.config.default_login_suggester,
-                        );
+                        let account =
+                            Account::new(path, plaintext, &self.config.default_login_suggester);
                         if let Some(e) = account.otp_error() {
                             self.report(e);
                         }
