@@ -46,10 +46,16 @@ pub enum Incoming {
     },
     FillResult {
         id: u64,
-        ok: bool,
-        #[serde(default)]
-        filled: bool,
-        #[serde(default)]
+        #[serde(flatten)]
+        outcome: FillOutcome,
+    },
+}
+
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum FillOutcome {
+    Filled,
+    Failed {
         error_msg: String,
         /// The frame's origin when it isn't the `origin` of the fill
         #[serde(default)]
@@ -186,13 +192,13 @@ mod tests {
     fn incoming() {
         let mut input = frame(&json!({ "_msg": "page", "page": page_json(), "focus": true }));
         input.extend(frame(
-            &json!({ "_msg": "fill_result", "id": 1, "ok": true, "filled": true }),
+            &json!({ "_msg": "fill_result", "id": 1, "outcome": "filled" }),
         ));
         input.extend(frame(
-            &json!({ "_msg": "fill_result", "id": 2, "ok": false, "error_msg": "gone" }),
+            &json!({ "_msg": "fill_result", "id": 2, "outcome": "failed", "error_msg": "gone" }),
         ));
         input.extend(frame(&json!({
-            "_msg": "fill_result", "id": 3, "ok": false, "error_msg": "moved", "page_origin": "https://login.live.com"
+            "_msg": "fill_result", "id": 3, "outcome": "failed", "error_msg": "moved", "page_origin": "https://login.live.com"
         })));
         let mut input = input.as_slice();
         assert_eq!(
@@ -206,30 +212,27 @@ mod tests {
             read::<Incoming>(&mut input).unwrap(),
             Some(Incoming::FillResult {
                 id: 1,
-                ok: true,
-                filled: true,
-                error_msg: String::new(),
-                page_origin: None
+                outcome: FillOutcome::Filled
             })
         );
         assert_eq!(
             read::<Incoming>(&mut input).unwrap(),
             Some(Incoming::FillResult {
                 id: 2,
-                ok: false,
-                filled: false,
-                error_msg: "gone".into(),
-                page_origin: None
+                outcome: FillOutcome::Failed {
+                    error_msg: "gone".into(),
+                    page_origin: None
+                }
             })
         );
         assert_eq!(
             read::<Incoming>(&mut input).unwrap(),
             Some(Incoming::FillResult {
                 id: 3,
-                ok: false,
-                filled: false,
-                error_msg: "moved".into(),
-                page_origin: Some("https://login.live.com".into())
+                outcome: FillOutcome::Failed {
+                    error_msg: "moved".into(),
+                    page_origin: Some("https://login.live.com".into())
+                }
             })
         );
         assert_eq!(read::<Incoming>(&mut input).unwrap(), None);

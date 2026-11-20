@@ -6,7 +6,7 @@ mod suggester;
 
 use crate::config::Config;
 use crate::login_suggester::LoginSuggester;
-use crate::protocol::{self, FieldKind, Incoming, Outgoing, Page};
+use crate::protocol::{self, FieldKind, FillOutcome, Incoming, Outgoing, Page};
 use crate::secret::Secret;
 use crate::{Result, clipboard, mouse_pointer, password_store};
 use account::Account;
@@ -525,13 +525,7 @@ impl App {
                     ctx.send_viewport_cmd(ViewportCommand::Focus);
                 }
             }
-            Event::Message(Incoming::FillResult {
-                id,
-                ok,
-                filled,
-                error_msg,
-                page_origin,
-            }) => {
+            Event::Message(Incoming::FillResult { id, outcome }) => {
                 let Some((pending, field)) = self.pending_fill else {
                     return;
                 };
@@ -539,13 +533,13 @@ impl App {
                     return;
                 }
                 self.pending_fill = None;
-                if !ok {
+                if let FillOutcome::Failed {
+                    error_msg,
+                    page_origin,
+                } = outcome
+                {
                     self.error = error_msg;
                     self.moved_origin = page_origin;
-                    return;
-                }
-                if !filled {
-                    self.error = format!("No {} field found on this page", field_name(field));
                     return;
                 }
                 let View::Autofill(account) = &mut self.view else {

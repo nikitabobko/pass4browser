@@ -235,7 +235,7 @@ async function onHostMessage(tabId, session, message) {
       const { id, origin, field, value } = message
       const result = await fill(tabId, session.frameId, origin, field, value, session.targetKinds)
       if (sessions.get(tabId) !== session) return
-      if (result.ok && result.filled) {
+      if (result.outcome === 'filled') {
         session.targetKinds = null
         session.unfilledKinds = session.unfilledKinds?.filter(kind => kind !== field) ?? null
         if (session.unfilledKinds?.length === 0) {
@@ -253,7 +253,7 @@ async function fill(tabId, frameId, origin, field, value, targetKinds) {
   try {
     await chrome.scripting.executeScript({ target, files: ['page.js'] })
   } catch (error) {
-    return { ok: false, error_msg: `Lost access to the page (${error.message}). Click the pass4browser button again.` }
+    return { outcome: 'failed', error_msg: `Lost access to the page (${error.message}). Click the pass4browser button again.` }
   }
   try {
     const [{ result }] = await chrome.scripting.executeScript({
@@ -263,7 +263,7 @@ async function fill(tabId, frameId, origin, field, value, targetKinds) {
     })
     return result
   } catch (error) {
-    return { ok: false, error_msg: error.message }
+    return { outcome: 'failed', error_msg: error.message }
   }
 }
 

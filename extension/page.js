@@ -115,18 +115,18 @@ if (!globalThis.pass4browser) {
 
     fill(origin, field, value, targetKinds) {
       if (location.origin !== origin) {
-        return { ok: false, error_msg: `The page is now ${location.origin}, not ${origin}`, page_origin: location.origin }
+        return { outcome: 'failed', error_msg: `The page is now ${location.origin}, not ${origin}`, page_origin: location.origin }
       }
       const target = anchorElement()
       if (targetKinds && !target) {
-        return { ok: false, error_msg: 'The field you right-clicked is no longer on the page' }
+        return { outcome: 'failed', error_msg: 'The field you right-clicked is no longer on the page' }
       }
       if (targetKinds && !['input', 'textarea'].includes(target.localName)) {
-        return { ok: false, error_msg: 'Only text fields can be filled' }
+        return { outcome: 'failed', error_msg: 'Only text fields can be filled' }
       }
       const fields = targetKinds ? targetFields(target, targetKinds) : findFields(target?.form ?? document)
       const input = fields[field]
-      if (!input) return { ok: true, filled: false }
+      if (!input) return { outcome: 'failed', error_msg: `No ${field === 'otp' ? 'OTP' : field} field found on this page` }
       const inputs = field === 'password' && targetKinds?.length !== 1 ? withSiblingPasswords(input) : [input]
       for (const input of inputs) {
         focus(input)
@@ -135,7 +135,7 @@ if (!globalThis.pass4browser) {
         input.dispatchEvent(new Event('change', { bubbles: true }))
       }
       anchor = undefined
-      return { ok: true, filled: true }
+      return { outcome: 'filled' }
     },
 
     watch() {
