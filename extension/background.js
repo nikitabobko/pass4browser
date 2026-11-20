@@ -151,21 +151,15 @@ async function detectIn(target, targetElementId) {
 
 function startOrFocus(tabId, frameId, page, targetKinds = null) {
   const existing = sessions.get(tabId)
-  if (existing) {
-    existing.frameId = frameId
-    existing.targetKinds = targetKinds
-    existing.unfilledKinds = targetKinds
-    postPage(existing, page, true)
-    watch(tabId, frameId).catch(() => {})
-    return
-  }
-  const session = {
-    port: chrome.runtime.connectNative(HOST_NAME),
-    frameId,
-    targetKinds,
-    unfilledKinds: targetKinds,
-    ready: false,
-  }
+  const session = existing ?? connect(tabId)
+  Object.assign(session, { frameId, targetKinds, unfilledKinds: targetKinds })
+  const message = existing ? { _msg: 'page', focus: true } : { _msg: 'start', v: PROTOCOL_VERSION }
+  session.port.postMessage({ ...message, page: forHost(session, page) })
+  watch(tabId, frameId).catch(() => {})
+}
+
+function connect(tabId) {
+  const session = { port: chrome.runtime.connectNative(HOST_NAME), ready: false }
   sessions.set(tabId, session)
   session.port.onMessage.addListener(message => onHostMessage(tabId, session, message))
   session.port.onDisconnect.addListener(port => {
@@ -174,8 +168,7 @@ function startOrFocus(tabId, frameId, page, targetKinds = null) {
     const reason = port.error?.message ?? chrome.runtime.lastError?.message ?? 'The native host exited.'
     showError(tabId, `${reason} ${INSTALL_HINT}`)
   })
-  session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page: forHost(session, page) })
-  watch(tabId, frameId).catch(() => {})
+  return session
 }
 
 function endSession(tabId, session) {
