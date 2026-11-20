@@ -186,21 +186,10 @@ fn recipients(store: &Path, entry: &str) -> Result<Vec<String>> {
 
 /// Stages `files` of the store. `false` if the store isn't a git repository.
 pub fn stage(git: Option<&Path>, store: &Path, files: &[&str]) -> Result<bool> {
-    let Some(git) = git else {
-        return if store.join(".git").exists() {
-            Err("the password store is a git repository, but git is not found".into())
-        } else {
-            Ok(false)
-        };
-    };
-    let prefix = Command::new(git)
-        .arg("-C")
-        .arg(store)
-        .args(["rev-parse", "--show-prefix"])
-        .output()?;
-    if !prefix.status.success() || !prefix.stdout.trim_ascii().is_empty() {
+    if !store.join(".git").exists() {
         return Ok(false);
     }
+    let git = git.ok_or("the password store is a git repository, but git is not found")?;
     let output = Command::new(git)
         .arg("-C")
         .arg(store)
