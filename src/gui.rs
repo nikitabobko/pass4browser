@@ -412,15 +412,17 @@ impl App {
             Action::CopySecret(key, text) => self.record_copy(key, clipboard::copy_secret(&text)),
             Action::Edit => {
                 if let Some(account) = &self.account {
-                    self.view = View::Edit(EditForm::new(account));
+                    let path = account.path.clone();
+                    let form = EditForm::new(Some(path.clone()), path, account.plaintext.clone());
+                    self.view = View::Edit(form);
                 }
             }
             Action::AddAccount => {
                 self.fill_origin = self.page.origin.clone();
                 self.moved_origin = None;
                 self.account = None;
-                let form = EditForm::new_account(self.account_list.domain().to_string());
-                self.view = View::Edit(form);
+                let domain = self.account_list.domain().to_string();
+                self.view = View::Edit(EditForm::new(None, domain, Secret::default()));
             }
             Action::SaveEdit => self.save_edit(ctx),
             Action::Error(error) => self.report(error),

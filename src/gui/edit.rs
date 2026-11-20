@@ -1,4 +1,3 @@
-use super::account::Account;
 use super::account_list::{PathEdit, PathSetting, Paths, display, footer_panel, path_row};
 use super::{
     ACTIONS_GAP, Action, COMMAND_KEY, Labels, actions, cancel_button, cancel_pressed,
@@ -22,25 +21,13 @@ pub struct EditForm {
 }
 
 impl EditForm {
-    pub fn new(account: &Account) -> EditForm {
+    pub fn new(original_path: Option<String>, path: String, content: Secret) -> EditForm {
         EditForm {
-            original_path: Some(account.path.clone()),
-            path: account.path.clone(),
-            content: account.plaintext.clone(),
-            saving: false,
-            editing_git_path: None,
-            focus_content: true,
-        }
-    }
-
-    pub fn new_account(path: String) -> EditForm {
-        EditForm {
-            original_path: None,
+            original_path,
             path,
-            content: Secret::default(),
-            saving: false,
-            editing_git_path: None,
+            content,
             focus_content: true,
+            ..EditForm::default()
         }
     }
 
