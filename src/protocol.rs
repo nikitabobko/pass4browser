@@ -48,7 +48,7 @@ pub enum Incoming {
         id: u64,
         ok: bool,
         #[serde(default)]
-        filled: Vec<FieldKind>,
+        filled: bool,
         #[serde(default)]
         error_msg: String,
         /// The frame's origin when it isn't the `origin` of the fill
@@ -70,12 +70,9 @@ pub enum Outgoing {
     Fill {
         id: u64,
         origin: String,
+        field: FieldKind,
         #[serde(serialize_with = "expose_secret")]
-        login: Option<Secret<String>>,
-        #[serde(serialize_with = "expose_secret")]
-        password: Option<Secret<String>>,
-        #[serde(serialize_with = "expose_secret")]
-        otp: Option<Secret<String>>,
+        value: Secret<String>,
     },
     Error {
         error_msg: String,
@@ -83,13 +80,10 @@ pub enum Outgoing {
 }
 
 fn expose_secret<S: Serializer>(
-    secret: &Option<Secret<String>>,
+    secret: &Secret<String>,
     serializer: S,
 ) -> std::result::Result<S::Ok, S::Error> {
-    secret
-        .as_ref()
-        .map(Secret::expose_secret)
-        .serialize(serializer)
+    secret.expose_secret().serialize(serializer)
 }
 
 /// `None` at the end of the input
@@ -192,7 +186,7 @@ mod tests {
     fn incoming() {
         let mut input = frame(&json!({ "_msg": "page", "page": page_json(), "focus": true }));
         input.extend(frame(
-            &json!({ "_msg": "fill_result", "id": 1, "ok": true, "filled": ["otp"] }),
+            &json!({ "_msg": "fill_result", "id": 1, "ok": true, "filled": true }),
         ));
         input.extend(frame(
             &json!({ "_msg": "fill_result", "id": 2, "ok": false, "error_msg": "gone" }),
@@ -213,7 +207,7 @@ mod tests {
             Some(Incoming::FillResult {
                 id: 1,
                 ok: true,
-                filled: vec![FieldKind::Otp],
+                filled: true,
                 error_msg: String::new(),
                 page_origin: None
             })
@@ -223,7 +217,7 @@ mod tests {
             Some(Incoming::FillResult {
                 id: 2,
                 ok: false,
-                filled: vec![],
+                filled: false,
                 error_msg: "gone".into(),
                 page_origin: None
             })
@@ -233,7 +227,7 @@ mod tests {
             Some(Incoming::FillResult {
                 id: 3,
                 ok: false,
-                filled: vec![],
+                filled: false,
                 error_msg: "moved".into(),
                 page_origin: Some("https://login.live.com".into())
             })
@@ -248,9 +242,8 @@ mod tests {
         let fill = Outgoing::Fill {
             id: 1,
             origin: "https://example.org".into(),
-            login: Some(Secret::new("john".into())),
-            password: Some(Secret::new("hunter2".into())),
-            otp: None,
+            field: FieldKind::Password,
+            value: Secret::new("hunter2".into()),
         };
         write(&mut output, &fill).unwrap();
         write(&mut output, &Outgoing::Waiting { seconds: 30 }).unwrap();
@@ -259,7 +252,7 @@ mod tests {
         assert_eq!(
             read::<Value>(&mut output).unwrap(),
             Some(
-                json!({ "_msg": "fill", "id": 1, "origin": "https://example.org", "login": "john", "password": "hunter2", "otp": null })
+                json!({ "_msg": "fill", "id": 1, "origin": "https://example.org", "field": "password", "value": "hunter2" })
             )
         );
         assert_eq!(

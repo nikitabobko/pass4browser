@@ -113,7 +113,7 @@ if (!globalThis.pass4browser) {
       return detect(globalThis.browser?.menus?.getTargetElement(targetElementId) ?? focused)
     },
 
-    fill(origin, values, targetKinds) {
+    fill(origin, field, value, targetKinds) {
       if (location.origin !== origin) {
         return { ok: false, error_msg: `The page is now ${location.origin}, not ${origin}`, page_origin: location.origin }
       }
@@ -125,21 +125,17 @@ if (!globalThis.pass4browser) {
         return { ok: false, error_msg: 'Only text fields can be filled' }
       }
       const fields = targetKinds ? targetFields(target, targetKinds) : findFields(target?.form ?? document)
-      const filled = []
-      for (const kind of Object.keys(fields)) {
-        const input = fields[kind]
-        if (!input || !values[kind]) continue
-        const inputs = kind === 'password' && targetKinds?.length !== 1 ? withSiblingPasswords(input) : [input]
-        for (const input of inputs) {
-          focus(input)
-          input.value = values[kind]
-          input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
-          input.dispatchEvent(new Event('change', { bubbles: true }))
-        }
-        filled.push(kind)
+      const input = fields[field]
+      if (!input) return { ok: true, filled: false }
+      const inputs = field === 'password' && targetKinds?.length !== 1 ? withSiblingPasswords(input) : [input]
+      for (const input of inputs) {
+        focus(input)
+        input.value = value
+        input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
+        input.dispatchEvent(new Event('change', { bubbles: true }))
       }
-      if (filled.length) anchor = undefined
-      return { ok: true, filled }
+      anchor = undefined
+      return { ok: true, filled: true }
     },
 
     watch() {

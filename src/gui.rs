@@ -301,14 +301,12 @@ impl App {
             self.error = format!("The account has no {}", field_name(field));
             return;
         };
-        let only = |kind| (field == kind).then(|| value.clone());
         self.last_fill += 1;
         let fill = Outgoing::Fill {
             id: self.last_fill,
             origin: self.fill_origin.clone(),
-            login: only(FieldKind::Login),
-            password: only(FieldKind::Password),
-            otp: only(FieldKind::Otp),
+            field,
+            value,
         };
         match send(&fill) {
             Ok(()) => self.pending_fill = Some((self.last_fill, field)),
@@ -546,7 +544,7 @@ impl App {
                     self.moved_origin = page_origin;
                     return;
                 }
-                if filled.is_empty() {
+                if !filled {
                     self.error = format!("No {} field found on this page", field_name(field));
                     return;
                 }

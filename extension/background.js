@@ -232,12 +232,12 @@ async function onHostMessage(tabId, session, message) {
       stopCountdown(tabId, session)
       return
     case 'fill': {
-      const { id, origin, login, password, otp } = message
-      const result = await fill(tabId, session.frameId, origin, { login, password, otp }, session.targetKinds)
+      const { id, origin, field, value } = message
+      const result = await fill(tabId, session.frameId, origin, field, value, session.targetKinds)
       if (sessions.get(tabId) !== session) return
-      if (result.ok && result.filled.length) {
+      if (result.ok && result.filled) {
         session.targetKinds = null
-        session.unfilledKinds = session.unfilledKinds?.filter(kind => !result.filled.includes(kind)) ?? null
+        session.unfilledKinds = session.unfilledKinds?.filter(kind => kind !== field) ?? null
         if (session.unfilledKinds?.length === 0) {
           endSession(tabId, session)
           return
@@ -248,7 +248,7 @@ async function onHostMessage(tabId, session, message) {
   }
 }
 
-async function fill(tabId, frameId, origin, values, targetKinds) {
+async function fill(tabId, frameId, origin, field, value, targetKinds) {
   const target = { tabId, frameIds: [frameId] }
   try {
     await chrome.scripting.executeScript({ target, files: ['page.js'] })
@@ -258,8 +258,8 @@ async function fill(tabId, frameId, origin, values, targetKinds) {
   try {
     const [{ result }] = await chrome.scripting.executeScript({
       target,
-      func: (origin, values, targetKinds) => globalThis.pass4browser.fill(origin, values, targetKinds),
-      args: [origin, values, targetKinds],
+      func: (origin, field, value, targetKinds) => globalThis.pass4browser.fill(origin, field, value, targetKinds),
+      args: [origin, field, value, targetKinds],
     })
     return result
   } catch (error) {
