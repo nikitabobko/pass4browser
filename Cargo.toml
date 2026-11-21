@@ -9,6 +9,7 @@ license = "MIT"
 arboard = { version = "3", default-features = false }
 eframe = "0.37"
 egui_material_icons = { version = "0.9", default-features = false, features = ["outline"] }
+getrandom = "0.4"
 hmac = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

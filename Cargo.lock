@@ -2424,6 +2424,7 @@ dependencies = [
  "arboard",
  "eframe",
  "egui_material_icons",
+ "getrandom 0.4.3",
  "hmac",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
