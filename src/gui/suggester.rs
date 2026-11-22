@@ -1,13 +1,8 @@
 use super::{Action, Labels, actions, cancel_button, field, primary_button, submit_pressed};
-use crate::login_suggester::{FieldByKey, LineFormat, LoginSuggester, SecondLine};
-use eframe::egui::{Align, Layout, Ui};
+use crate::login_suggester::{FieldByKey, LoginSuggester};
+use eframe::egui::Ui;
 
 const WIDTH: f32 = 320.0;
-
-const FORMATS: [(LineFormat, &str); 2] = [
-    (LineFormat::KeyValue, "Key-value: login: john@doe.org"),
-    (LineFormat::Verbatim, "Verbatim: john@doe.org"),
-];
 
 pub enum Source {
     Suggester(LoginSuggester),
@@ -23,16 +18,15 @@ impl Source {
     }
 
     pub fn configurable(&self) -> bool {
-        !matches!(
+        matches!(
             self,
-            Source::Suggester(LoginSuggester::FileName | LoginSuggester::ParentDirName)
+            Source::Suggester(LoginSuggester::FieldByKey(_)) | Source::Fallback(_)
         )
     }
 }
 
 enum Draft {
     Keys(String),
-    Format(LineFormat),
     FallbackLogin(String),
 }
 
@@ -44,14 +38,13 @@ pub struct SuggesterForm {
 impl SuggesterForm {
     pub fn new(source: &Source) -> Option<SuggesterForm> {
         let draft = match source {
-            Source::Suggester(LoginSuggester::FileName | LoginSuggester::ParentDirName) => {
-                return None;
-            }
+            Source::Suggester(
+                LoginSuggester::FileName
+                | LoginSuggester::ParentDirName
+                | LoginSuggester::SecondLine,
+            ) => return None,
             Source::Suggester(LoginSuggester::FieldByKey(FieldByKey { keys })) => {
                 Draft::Keys(keys.join(", "))
-            }
-            Source::Suggester(LoginSuggester::SecondLine(SecondLine { format })) => {
-                Draft::Format(*format)
             }
             Source::Fallback(login) => Draft::FallbackLogin(login.clone()),
         };
@@ -70,9 +63,6 @@ impl SuggesterForm {
                     .filter(|key| !key.is_empty())
                     .collect(),
             })),
-            Draft::Format(format) => {
-                Action::SaveSuggester(LoginSuggester::SecondLine(SecondLine { format: *format }))
-            }
             Draft::FallbackLogin(login) => Action::SaveFallbackLogin(login.trim().to_string()),
         }
     }
@@ -90,16 +80,6 @@ impl SuggesterForm {
                     if focus {
                         response.request_focus();
                     }
-                });
-            }
-            Draft::Format(format) => {
-                let labels = Labels::new(ui, &["format:"]);
-                labels.row(ui, "format:", |ui| {
-                    ui.with_layout(Layout::top_down(Align::LEFT), |ui| {
-                        for (option, label) in FORMATS {
-                            ui.radio_value(format, option, label);
-                        }
-                    });
                 });
             }
             Draft::FallbackLogin(login) => {

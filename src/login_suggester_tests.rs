@@ -71,25 +71,25 @@ fn field_by_key() {
 
 #[test]
 fn second_line() {
-    let suggester = |format| LoginSuggester::SecondLine(SecondLine { format });
+    let suggester = LoginSuggester::SecondLine;
     assert_eq!(
-        suggester(LineFormat::Verbatim).suggest_exposed("e", &lines()),
-        Some("url: https://example.org".into())
-    );
-    assert_eq!(
-        suggester(LineFormat::KeyValue).suggest_exposed("e", &lines()),
+        suggester.suggest_exposed("e", &lines()),
         Some("https://example.org".into())
     );
     assert_eq!(
-        suggester(LineFormat::KeyValue).suggest_exposed("e", &Secret::new(vec!["hunter2", "john"])),
+        suggester.suggest_exposed("e", &Secret::new(vec!["hunter2", " john "])),
         Some("john".into())
     );
     assert_eq!(
-        suggester(LineFormat::Verbatim).suggest_exposed("e", &Secret::new(vec!["hunter2"])),
+        suggester.suggest_exposed("e", &Secret::new(vec!["hunter2", "john:"])),
+        Some("john:".into())
+    );
+    assert_eq!(
+        suggester.suggest_exposed("e", &Secret::new(vec!["hunter2"])),
         None
     );
     assert_eq!(
-        suggester(LineFormat::Verbatim).suggest_exposed(
+        suggester.suggest_exposed(
             "e",
             &Secret::new(vec!["hunter2", "otpauth://totp/x?secret=A"])
         ),
@@ -99,15 +99,13 @@ fn second_line() {
 
 #[test]
 fn json_format() {
-    let json = r#"{"default":"second_line","field_by_key":{"keys":["login"]},"second_line":{"format":"verbatim"}}"#;
+    let json = r#"{"default":"second_line","field_by_key":{"keys":["login"]}}"#;
     let suggesters: LoginSuggesters = serde_json::from_str(json).unwrap();
     assert_eq!(serde_json::to_string(&suggesters).unwrap(), json);
 
-    let suggesters: LoginSuggesters =
-        serde_json::from_str(r#"{"field_by_key":{},"second_line":{}}"#).unwrap();
+    let suggesters: LoginSuggesters = serde_json::from_str(r#"{"field_by_key":{}}"#).unwrap();
     assert!(suggesters.default == SuggesterKind::FieldByKey);
     assert_eq!(suggesters.field_by_key.keys, FieldByKey::default().keys);
-    assert!(suggesters.second_line.format == LineFormat::KeyValue);
     assert!(serde_json::from_str::<LoginSuggesters>("{}").is_ok());
 }
 
@@ -117,11 +115,7 @@ fn set() {
     suggesters.set(LoginSuggester::FieldByKey(FieldByKey {
         keys: vec!["mail".into()],
     }));
-    suggesters.set(LoginSuggester::SecondLine(SecondLine {
-        format: LineFormat::Verbatim,
-    }));
     assert_eq!(suggesters.field_by_key.keys, ["mail"]);
-    assert!(suggesters.second_line.format == LineFormat::Verbatim);
     let kinds = suggesters.all().map(|suggester| suggester.kind());
     assert!(
         kinds

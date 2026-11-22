@@ -27,7 +27,6 @@ impl SuggesterKind {
 pub struct LoginSuggesters {
     pub default: SuggesterKind,
     pub field_by_key: FieldByKey,
-    pub second_line: SecondLine,
 }
 
 impl LoginSuggesters {
@@ -36,15 +35,16 @@ impl LoginSuggesters {
             LoginSuggester::FileName,
             LoginSuggester::ParentDirName,
             LoginSuggester::FieldByKey(self.field_by_key.clone()),
-            LoginSuggester::SecondLine(self.second_line),
+            LoginSuggester::SecondLine,
         ]
     }
 
     pub fn set(&mut self, suggester: LoginSuggester) {
         match suggester {
-            LoginSuggester::FileName | LoginSuggester::ParentDirName => {}
+            LoginSuggester::FileName
+            | LoginSuggester::ParentDirName
+            | LoginSuggester::SecondLine => {}
             LoginSuggester::FieldByKey(settings) => self.field_by_key = settings,
-            LoginSuggester::SecondLine(settings) => self.second_line = settings,
         }
     }
 }
@@ -65,25 +65,11 @@ impl Default for FieldByKey {
     }
 }
 
-#[derive(Serialize, Deserialize, Default, Clone, Copy)]
-#[serde(default)]
-pub struct SecondLine {
-    pub format: LineFormat,
-}
-
-#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum LineFormat {
-    #[default]
-    KeyValue,
-    Verbatim,
-}
-
 pub enum LoginSuggester {
     FileName,
     ParentDirName,
     FieldByKey(FieldByKey),
-    SecondLine(SecondLine),
+    SecondLine,
 }
 
 impl LoginSuggester {
@@ -92,7 +78,7 @@ impl LoginSuggester {
             Self::FileName => SuggesterKind::FileName,
             Self::ParentDirName => SuggesterKind::ParentDirName,
             Self::FieldByKey(_) => SuggesterKind::FieldByKey,
-            Self::SecondLine(_) => SuggesterKind::SecondLine,
+            Self::SecondLine => SuggesterKind::SecondLine,
         }
     }
 
@@ -118,18 +104,16 @@ impl LoginSuggester {
                                 .map(|(_, value)| *value)
                         })
                     }
-                    Self::SecondLine(SecondLine { format }) => {
-                        let line = lines
-                            .get(1)
-                            .copied()
-                            .filter(|line| !line.starts_with("otpauth://"));
-                        line.map(|line| match format {
-                            LineFormat::Verbatim => line,
-                            LineFormat::KeyValue => {
-                                line.split_once(':').map_or(line, |(_, value)| value)
-                            }
-                        })
-                    }
+                    Self::SecondLine => lines
+                        .get(1)
+                        .copied()
+                        .filter(|line| !line.starts_with("otpauth://"))
+                        .map(|line| {
+                            line.split_once(':')
+                                .map(|(_, value)| value)
+                                .filter(|value| !value.trim().is_empty())
+                                .unwrap_or(line)
+                        }),
                 };
                 found
                     .map(str::trim)
