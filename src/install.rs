@@ -39,7 +39,7 @@ pub fn install(target: Option<&str>) -> Result {
     let home = home_dir()?;
     let binary = env::current_exe()?;
     eprintln!(
-        "I will register this binary: '{}' at the following manifests:",
+        "Registerring this binary ('{}') at the following manifests:",
         binary.to_string_lossy()
     );
     for (browser, dir) in MANIFEST_DIRS
@@ -62,7 +62,7 @@ pub fn install(target: Option<&str>) -> Result {
         let file = file_parent.join("pass4browser.json");
         fs::create_dir_all(file_parent)?;
         fs::write(&file, serde_json::to_string_pretty(&manifest)? + "\n")?;
-        eprintln!("Created a file: '{}'", file.display());
+        eprintln!("  '{}'", file.display());
     }
     Ok(())
 }
