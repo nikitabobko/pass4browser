@@ -764,7 +764,7 @@ impl eframe::App for ErrorWindow<'_> {
 }
 
 fn edit_button(ui: &mut Ui) -> bool {
-    let edit = Button::new("Edit").shortcut_text(format!("{COMMAND_KEY}+E"));
+    let edit = Button::new("Edit raw").shortcut_text(format!("{COMMAND_KEY}+E"));
     ui.add(edit).clicked()
 }
 
