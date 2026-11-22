@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 pub enum SuggesterKind {
     FileName,
     ParentDirName,
+    SecondLine,
     #[default]
     FieldByKey,
-    SecondLine,
 }
 
 impl SuggesterKind {
@@ -16,8 +16,8 @@ impl SuggesterKind {
         match self {
             Self::FileName => "file_name",
             Self::ParentDirName => "parent_dir_name",
-            Self::FieldByKey => "field_by_key",
             Self::SecondLine => "second_line",
+            Self::FieldByKey => "field_by_key",
         }
     }
 }
@@ -34,8 +34,8 @@ impl LoginSuggesters {
         [
             LoginSuggester::FileName,
             LoginSuggester::ParentDirName,
-            LoginSuggester::FieldByKey(self.field_by_key.clone()),
             LoginSuggester::SecondLine,
+            LoginSuggester::FieldByKey(self.field_by_key.clone()),
         ]
     }
 
@@ -68,8 +68,8 @@ impl Default for FieldByKey {
 pub enum LoginSuggester {
     FileName,
     ParentDirName,
-    FieldByKey(FieldByKey),
     SecondLine,
+    FieldByKey(FieldByKey),
 }
 
 impl LoginSuggester {
@@ -77,8 +77,8 @@ impl LoginSuggester {
         match self {
             Self::FileName => SuggesterKind::FileName,
             Self::ParentDirName => SuggesterKind::ParentDirName,
-            Self::FieldByKey(_) => SuggesterKind::FieldByKey,
             Self::SecondLine => SuggesterKind::SecondLine,
+            Self::FieldByKey(_) => SuggesterKind::FieldByKey,
         }
     }
 
@@ -91,6 +91,16 @@ impl LoginSuggester {
                 let found = match self {
                     Self::FileName => components.next(),
                     Self::ParentDirName => components.nth(1),
+                    Self::SecondLine => lines
+                        .get(1)
+                        .copied()
+                        .filter(|line| !line.starts_with("otpauth://"))
+                        .map(|line| {
+                            line.split_once(':')
+                                .map(|(_, value)| value)
+                                .filter(|value| !value.trim().is_empty())
+                                .unwrap_or(line)
+                        }),
                     Self::FieldByKey(FieldByKey { keys }) => {
                         let fields: Vec<_> = lines
                             .iter()
@@ -104,16 +114,6 @@ impl LoginSuggester {
                                 .map(|(_, value)| *value)
                         })
                     }
-                    Self::SecondLine => lines
-                        .get(1)
-                        .copied()
-                        .filter(|line| !line.starts_with("otpauth://"))
-                        .map(|line| {
-                            line.split_once(':')
-                                .map(|(_, value)| value)
-                                .filter(|value| !value.trim().is_empty())
-                                .unwrap_or(line)
-                        }),
                 };
                 found
                     .map(str::trim)

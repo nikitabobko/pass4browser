@@ -44,32 +44,6 @@ fn parent_dir_name() {
 }
 
 #[test]
-fn field_by_key() {
-    let suggester = |keys: &[&str]| {
-        LoginSuggester::FieldByKey(FieldByKey {
-            keys: keys.iter().map(|key| key.to_string()).collect(),
-        })
-    };
-    assert_eq!(
-        suggester(&["login", "user"]).suggest_exposed("e", &lines()),
-        Some("john@doe.org".into())
-    );
-    assert_eq!(
-        suggester(&["email", "user"]).suggest_exposed("e", &lines()),
-        Some("other@doe.org".into())
-    );
-    assert_eq!(suggester(&["login"]).suggest_exposed("e", &lines()), None);
-    assert_eq!(
-        suggester(&["hunter2"]).suggest_exposed("e", &Secret::new(vec!["hunter2: x"])),
-        None
-    );
-    assert_eq!(
-        suggester(&["user"]).suggest_exposed("e", &Secret::new(vec!["hunter2", "user:  "])),
-        None
-    );
-}
-
-#[test]
 fn second_line() {
     let suggester = LoginSuggester::SecondLine;
     assert_eq!(
@@ -93,6 +67,32 @@ fn second_line() {
             "e",
             &Secret::new(vec!["hunter2", "otpauth://totp/x?secret=A"])
         ),
+        None
+    );
+}
+
+#[test]
+fn field_by_key() {
+    let suggester = |keys: &[&str]| {
+        LoginSuggester::FieldByKey(FieldByKey {
+            keys: keys.iter().map(|key| key.to_string()).collect(),
+        })
+    };
+    assert_eq!(
+        suggester(&["login", "user"]).suggest_exposed("e", &lines()),
+        Some("john@doe.org".into())
+    );
+    assert_eq!(
+        suggester(&["email", "user"]).suggest_exposed("e", &lines()),
+        Some("other@doe.org".into())
+    );
+    assert_eq!(suggester(&["login"]).suggest_exposed("e", &lines()), None);
+    assert_eq!(
+        suggester(&["hunter2"]).suggest_exposed("e", &Secret::new(vec!["hunter2: x"])),
+        None
+    );
+    assert_eq!(
+        suggester(&["user"]).suggest_exposed("e", &Secret::new(vec!["hunter2", "user:  "])),
         None
     );
 }
@@ -122,8 +122,8 @@ fn set() {
             == [
                 SuggesterKind::FileName,
                 SuggesterKind::ParentDirName,
-                SuggesterKind::FieldByKey,
                 SuggesterKind::SecondLine,
+                SuggesterKind::FieldByKey,
             ]
     );
 }
