@@ -104,14 +104,43 @@ impl Config {
 
 fn detect_binary(configured: &Option<PathBuf>, name: &str) -> Option<PathBuf> {
     let path = env::var_os("PATH").unwrap_or_default();
-    let in_path = env::split_paths(&path).map(|dir| dir.join(name));
-    let homebrew = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin").join(name));
+    let dirs = env::split_paths(&path).chain(fallback_bin_dirs());
     configured
         .clone()
         .into_iter()
-        .chain(in_path)
-        .chain(homebrew)
+        .chain(dirs.map(|dir| dir.join(name)))
         .find(|path| path.is_file())
+}
+
+fn fallback_bin_dirs() -> Vec<PathBuf> {
+    let system: &[&str] = if cfg!(target_os = "macos") {
+        &[
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/local/MacGPG2/bin",
+            "/opt/local/bin",
+        ]
+    } else {
+        &[
+            "/usr/local/bin",
+            "/usr/bin",
+            "/home/linuxbrew/.linuxbrew/bin",
+        ]
+    };
+    let nix_user = [
+        home_dir().ok().map(|home| home.join(".nix-profile/bin")),
+        env::var_os("USER").map(|user| Path::new("/etc/profiles/per-user").join(user).join("bin")),
+    ];
+    let nix_system = [
+        "/run/current-system/sw/bin",
+        "/nix/var/nix/profiles/default/bin",
+    ];
+    system
+        .iter()
+        .map(PathBuf::from)
+        .chain(nix_user.into_iter().flatten())
+        .chain(nix_system.map(PathBuf::from))
+        .collect()
 }
 
 pub fn home_dir() -> Result<PathBuf> {
