@@ -1,131 +1,129 @@
-use super::{
-    Action, Labels, actions, cancel_button, cancel_pressed, field, primary_button, submit_pressed,
-};
-use crate::login_suggester::{LineFormat, LoginSuggester};
-use eframe::egui::{ComboBox, Ui};
+use super::{Action, Labels, actions, cancel_button, field, primary_button, submit_pressed};
+use crate::login_suggester::{FieldByKey, LineFormat, LoginSuggester, SecondLine};
+use eframe::egui::{Align, Layout, Ui};
 
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    FileName,
-    ParentDirName,
-    FieldByKey,
-    SecondLine,
-}
-
-const KINDS: [(Kind, &str); 4] = [
-    (Kind::FileName, "File name: example.org/john@doe.org"),
-    (
-        Kind::ParentDirName,
-        "Parent directory name: example.org/john@doe.org/password",
-    ),
-    (Kind::FieldByKey, "Field in the file, found by key"),
-    (Kind::SecondLine, "Second line of the file"),
-];
+const WIDTH: f32 = 320.0;
 
 const FORMATS: [(LineFormat, &str); 2] = [
     (LineFormat::KeyValue, "Key-value: login: john@doe.org"),
     (LineFormat::Verbatim, "Verbatim: john@doe.org"),
 ];
 
-pub struct SuggesterForm {
-    kind: Kind,
-    keys: String,
-    format: LineFormat,
-    fallback_login: String,
+pub enum Source {
+    Suggester(LoginSuggester),
+    Fallback(String),
 }
 
-impl SuggesterForm {
-    pub fn new(suggester: &LoginSuggester) -> SuggesterForm {
-        let (kind, keys, format) = match suggester {
-            LoginSuggester::FileName => (Kind::FileName, String::new(), LineFormat::default()),
-            LoginSuggester::ParentDirName { .. } => {
-                (Kind::ParentDirName, String::new(), LineFormat::default())
-            }
-            LoginSuggester::FieldByKey { keys, .. } => {
-                (Kind::FieldByKey, keys.join(", "), LineFormat::default())
-            }
-            LoginSuggester::SecondLine { format, .. } => (Kind::SecondLine, String::new(), *format),
-        };
-        SuggesterForm {
-            kind,
-            keys,
-            format,
-            fallback_login: suggester.fallback_login().to_string(),
+impl Source {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Source::Suggester(suggester) => suggester.kind().name(),
+            Source::Fallback(_) => "fallback",
         }
     }
 
-    fn suggester(&self) -> LoginSuggester {
-        let fallback_login = self.fallback_login.clone();
-        match self.kind {
-            Kind::FileName => LoginSuggester::FileName,
-            Kind::ParentDirName => LoginSuggester::ParentDirName { fallback_login },
-            Kind::FieldByKey => LoginSuggester::FieldByKey {
-                keys: self
-                    .keys
+    pub fn configurable(&self) -> bool {
+        !matches!(
+            self,
+            Source::Suggester(LoginSuggester::FileName | LoginSuggester::ParentDirName)
+        )
+    }
+}
+
+enum Draft {
+    Keys(String),
+    Format(LineFormat),
+    FallbackLogin(String),
+}
+
+pub struct SuggesterForm {
+    draft: Draft,
+    focus_requested: bool,
+}
+
+impl SuggesterForm {
+    pub fn new(source: &Source) -> Option<SuggesterForm> {
+        let draft = match source {
+            Source::Suggester(LoginSuggester::FileName | LoginSuggester::ParentDirName) => {
+                return None;
+            }
+            Source::Suggester(LoginSuggester::FieldByKey(FieldByKey { keys })) => {
+                Draft::Keys(keys.join(", "))
+            }
+            Source::Suggester(LoginSuggester::SecondLine(SecondLine { format })) => {
+                Draft::Format(*format)
+            }
+            Source::Fallback(login) => Draft::FallbackLogin(login.clone()),
+        };
+        Some(SuggesterForm {
+            draft,
+            focus_requested: true,
+        })
+    }
+
+    fn save(&self) -> Action {
+        match &self.draft {
+            Draft::Keys(keys) => Action::SaveSuggester(LoginSuggester::FieldByKey(FieldByKey {
+                keys: keys
                     .split(',')
                     .map(|key| key.trim().to_string())
                     .filter(|key| !key.is_empty())
                     .collect(),
-                fallback_login,
-            },
-            Kind::SecondLine => LoginSuggester::SecondLine {
-                format: self.format,
-                fallback_login,
-            },
+            })),
+            Draft::Format(format) => {
+                Action::SaveSuggester(LoginSuggester::SecondLine(SecondLine { format: *format }))
+            }
+            Draft::FallbackLogin(login) => Action::SaveFallbackLogin(login.trim().to_string()),
         }
     }
 
     pub fn show(&mut self, ui: &mut Ui) -> Option<Action> {
-        let mut action = if cancel_pressed(ui) {
-            Some(Action::Back)
-        } else {
-            (submit_pressed(ui) && !ui.ctx().any_popup_open())
-                .then(|| Action::SaveSuggester(self.suggester()))
-        };
-
-        let labels = Labels::new(ui, &["login is:", "keys:", "format:", "fallback login:"]);
-        labels.row(ui, "login is:", |ui| {
-            combo_box(ui, "suggester-kind", &mut self.kind, &KINDS)
-        });
-        if self.kind == Kind::FieldByKey {
-            labels.row(ui, "keys:", |ui| {
-                ui.add(field(&mut self.keys).hint_text("login, user, email (separated by comma)"));
-            });
+        ui.set_width(WIDTH);
+        let mut action = submit_pressed(ui).then(|| self.save());
+        let focus = std::mem::take(&mut self.focus_requested);
+        match &mut self.draft {
+            Draft::Keys(keys) => {
+                let labels = Labels::new(ui, &["keys:"]);
+                labels.row(ui, "keys:", |ui| {
+                    let hint = "login, user, email (separated by comma)";
+                    let response = ui.add(field(keys).hint_text(hint));
+                    if focus {
+                        response.request_focus();
+                    }
+                });
+            }
+            Draft::Format(format) => {
+                let labels = Labels::new(ui, &["format:"]);
+                labels.row(ui, "format:", |ui| {
+                    ui.with_layout(Layout::top_down(Align::LEFT), |ui| {
+                        for (option, label) in FORMATS {
+                            ui.radio_value(format, option, label);
+                        }
+                    });
+                });
+            }
+            Draft::FallbackLogin(login) => {
+                let labels = Labels::new(ui, &["login:"]);
+                labels.row(ui, "login:", |ui| {
+                    let hint = "used when the default finds nothing";
+                    let response = ui.add(field(login).hint_text(hint));
+                    if focus {
+                        response.request_focus();
+                    }
+                });
+            }
         }
-        if self.kind == Kind::SecondLine {
-            labels.row(ui, "format:", |ui| {
-                combo_box(ui, "suggester-format", &mut self.format, &FORMATS)
-            });
-        }
-        if self.kind != Kind::FileName {
-            labels.row(ui, "fallback login:", |ui| {
-                ui.add(field(&mut self.fallback_login));
-            });
-        }
-
         actions(ui, |ui| {
             if primary_button(ui, "Save", "Enter").clicked() {
-                action = Some(Action::SaveSuggester(self.suggester()));
+                action = Some(self.save());
             }
             if cancel_button(ui, "Cancel").clicked() {
-                action = Some(Action::Back);
+                ui.close();
             }
         });
+        if action.is_some() {
+            ui.close();
+        }
         action
     }
-}
-
-fn combo_box<T: Copy + PartialEq>(ui: &mut Ui, id: &str, value: &mut T, options: &[(T, &str)]) {
-    let selected = options
-        .iter()
-        .find(|(option, _)| option == value)
-        .map_or("", |(_, label)| label);
-    ComboBox::from_id_salt(id)
-        .selected_text(selected)
-        .width(ui.available_width())
-        .show_ui(ui, |ui| {
-            for (option, label) in options {
-                ui.selectable_value(value, *option, *label);
-            }
-        });
 }

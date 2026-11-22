@@ -1,25 +1,74 @@
 use crate::secret::Secret;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
-#[serde(tag = "_type", rename_all = "snake_case")]
-pub enum LoginSuggester {
+#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum SuggesterKind {
     FileName,
-    ParentDirName {
-        #[serde(default)]
-        fallback_login: String,
-    },
-    FieldByKey {
-        keys: Vec<String>,
-        #[serde(default)]
-        fallback_login: String,
-    },
-    SecondLine {
-        #[serde(default)]
-        format: LineFormat,
-        #[serde(default)]
-        fallback_login: String,
-    },
+    ParentDirName,
+    #[default]
+    FieldByKey,
+    SecondLine,
+}
+
+impl SuggesterKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::FileName => "file_name",
+            Self::ParentDirName => "parent_dir_name",
+            Self::FieldByKey => "field_by_key",
+            Self::SecondLine => "second_line",
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct LoginSuggesters {
+    pub default: SuggesterKind,
+    pub field_by_key: FieldByKey,
+    pub second_line: SecondLine,
+}
+
+impl LoginSuggesters {
+    pub fn all(&self) -> [LoginSuggester; 4] {
+        [
+            LoginSuggester::FileName,
+            LoginSuggester::ParentDirName,
+            LoginSuggester::FieldByKey(self.field_by_key.clone()),
+            LoginSuggester::SecondLine(self.second_line),
+        ]
+    }
+
+    pub fn set(&mut self, suggester: LoginSuggester) {
+        match suggester {
+            LoginSuggester::FileName | LoginSuggester::ParentDirName => {}
+            LoginSuggester::FieldByKey(settings) => self.field_by_key = settings,
+            LoginSuggester::SecondLine(settings) => self.second_line = settings,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct FieldByKey {
+    pub keys: Vec<String>,
+}
+
+impl Default for FieldByKey {
+    fn default() -> Self {
+        FieldByKey {
+            keys: ["login", "user", "email", "username"]
+                .map(String::from)
+                .to_vec(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Copy)]
+#[serde(default)]
+pub struct SecondLine {
+    pub format: LineFormat,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq)]
@@ -30,38 +79,20 @@ pub enum LineFormat {
     Verbatim,
 }
 
-impl Default for LoginSuggester {
-    fn default() -> Self {
-        Self::FieldByKey {
-            keys: ["login", "user", "email", "username"]
-                .map(String::from)
-                .to_vec(),
-            fallback_login: String::new(),
-        }
-    }
+pub enum LoginSuggester {
+    FileName,
+    ParentDirName,
+    FieldByKey(FieldByKey),
+    SecondLine(SecondLine),
 }
 
 impl LoginSuggester {
-    pub fn builtins() -> [LoginSuggester; 4] {
-        [
-            Self::FileName,
-            Self::ParentDirName {
-                fallback_login: String::new(),
-            },
-            Self::default(),
-            Self::SecondLine {
-                format: LineFormat::KeyValue,
-                fallback_login: String::new(),
-            },
-        ]
-    }
-
-    pub fn fallback_login(&self) -> &str {
+    pub fn kind(&self) -> SuggesterKind {
         match self {
-            Self::FileName => "",
-            Self::ParentDirName { fallback_login }
-            | Self::FieldByKey { fallback_login, .. }
-            | Self::SecondLine { fallback_login, .. } => fallback_login,
+            Self::FileName => SuggesterKind::FileName,
+            Self::ParentDirName => SuggesterKind::ParentDirName,
+            Self::FieldByKey(_) => SuggesterKind::FieldByKey,
+            Self::SecondLine(_) => SuggesterKind::SecondLine,
         }
     }
 
@@ -73,8 +104,8 @@ impl LoginSuggester {
                 let mut components = entry.rsplit('/');
                 let found = match self {
                     Self::FileName => components.next(),
-                    Self::ParentDirName { .. } => components.nth(1),
-                    Self::FieldByKey { keys, .. } => {
+                    Self::ParentDirName => components.nth(1),
+                    Self::FieldByKey(FieldByKey { keys }) => {
                         let fields: Vec<_> = lines
                             .iter()
                             .skip(1)
@@ -87,7 +118,7 @@ impl LoginSuggester {
                                 .map(|(_, value)| *value)
                         })
                     }
-                    Self::SecondLine { format, .. } => {
+                    Self::SecondLine(SecondLine { format }) => {
                         let line = lines
                             .get(1)
                             .copied()
@@ -100,9 +131,9 @@ impl LoginSuggester {
                         })
                     }
                 };
-                [found.unwrap_or_default().trim(), self.fallback_login()]
-                    .into_iter()
-                    .find(|login| !login.is_empty())
+                found
+                    .map(str::trim)
+                    .filter(|login| !login.is_empty())
                     .map(String::from)
             })
             .transpose()

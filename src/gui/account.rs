@@ -1,16 +1,20 @@
+use super::suggester::{Source, SuggesterForm};
 use super::{
     ACTIONS_GAP, Action, Labels, actions, cancel_button, cancel_pressed, command_pressed,
-    copy_button, field, icon_button, primary_button, reveal_button, submit_pressed,
+    copy_button, field, icon_button, icon_slot, primary_button, reveal_button, star_button,
+    submit_pressed,
 };
-use crate::login_suggester::LoginSuggester;
+use crate::config::Config;
+use crate::login_suggester::SuggesterKind;
 use crate::otp;
 use crate::protocol::{FieldKind, Page};
 use crate::secret::Secret;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    Align, Frame, Key, Label, Layout, RichText, ScrollArea, TextFormat, TextStyle, Ui,
+    Align, Button, Frame, Key, Label, Layout, Popup, PopupCloseBehavior, RectAlign, RichText,
+    ScrollArea, TextFormat, TextStyle, Ui,
 };
-use egui_material_icons::icons::ICON_SETTINGS;
+use egui_material_icons::icons::ICON_TUNE;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MIN_RAW_HEIGHT: f32 = 80.0;
@@ -23,43 +27,52 @@ pub struct Account {
     pub password: Secret,
     /// The field that the autofill view of the account fills
     pub field: FieldKind,
-    /// Logins with the names of the suggesters that found them
-    logins: Vec<(Secret, String)>,
+    rows: Vec<Row>,
+    default_suggester: SuggesterKind,
+    /// The row whose settings popup is open
+    form: Option<(usize, SuggesterForm)>,
     otp_uri: Option<Secret>,
     password_revealed: bool,
     raw_revealed: bool,
 }
 
 impl Account {
-    pub fn new(path: String, plaintext: Secret, default_suggester: &LoginSuggester) -> Account {
+    pub fn new(path: String, plaintext: Secret, config: &Config) -> Account {
         let lines = plaintext
             .as_ref()
             .map(|plaintext| plaintext.lines().collect::<Vec<_>>());
-        let login = default_suggester.suggest(&path, &lines);
-        let mut logins: Vec<(Secret, String)> = login
-            .iter()
-            .map(|login| (login.clone(), "default".into()))
+        let default_suggester = config.login_suggesters.default;
+        let mut rows: Vec<Row> = config
+            .login_suggesters
+            .all()
+            .into_iter()
+            .map(|suggester| Row {
+                login: suggester.suggest(&path, &lines),
+                source: Source::Suggester(suggester),
+            })
             .collect();
-        for suggester in LoginSuggester::builtins() {
-            if let Some(alternative) = suggester.suggest(&path, &lines)
-                && !logins
-                    .iter()
-                    .any(|(login, _)| login.expose_secret() == alternative.expose_secret())
-            {
-                let name = serde_json::to_value(&suggester).unwrap()["_type"]
-                    .as_str()
-                    .unwrap()
-                    .to_string();
-                logins.push((alternative, name));
+        let default_login = rows.iter().find_map(|row| match &row.source {
+            Source::Suggester(suggester) if suggester.kind() == default_suggester => {
+                row.login.clone()
             }
-        }
+            _ => None,
+        });
+        let fallback_login = &config.global_fallback_login;
+        let fallback = Row {
+            login: (!fallback_login.is_empty()).then(|| Secret::new(fallback_login.clone())),
+            source: Source::Fallback(fallback_login.clone()),
+        };
+        let login = default_login.or_else(|| fallback.login.clone());
+        rows.push(fallback);
         Account {
             login: login.unwrap_or_default(),
             password: lines
                 .as_ref()
                 .map(|lines| lines.first().unwrap_or(&"").to_string()),
             field: FieldKind::Login,
-            logins,
+            rows,
+            default_suggester,
+            form: None,
             otp_uri: lines
                 .map(|lines| {
                     lines
@@ -129,7 +142,9 @@ impl Account {
         origin_moved: bool,
         copied: Option<&'static str>,
     ) -> Option<Action> {
-        let mut action = if cancel_pressed(ui) {
+        let mut action = if self.form.is_some() {
+            None
+        } else if cancel_pressed(ui) {
             Some(Action::Back)
         } else if command_pressed(ui, Key::E) {
             Some(Action::Edit)
@@ -166,26 +181,86 @@ impl Account {
     }
 
     fn show_login(&mut self, ui: &mut Ui, labels: Labels) -> Option<Action> {
-        let mut action = None;
         labels.row(ui, "login:", |ui| {
-            if icon_button(ui, ICON_SETTINGS, "Configure the default login suggester").clicked() {
-                action = Some(Action::ConfigureSuggester);
-            }
             ui.add(field(self.login.expose_secret_mut()).font(TextStyle::Monospace));
         });
-        if !self.logins.is_empty() {
-            labels.indented(ui, |ui| {
-                for (login, suggester) in &self.logins {
-                    if ui
-                        .button(alternative_text(ui, login.expose_secret(), suggester))
-                        .clicked()
-                    {
-                        self.login = login.clone();
+        labels.indented(ui, |ui| {
+            let mut action = None;
+            for index in 0..self.rows.len() {
+                action = self.show_row(ui, index).or(action);
+            }
+            action
+        })
+    }
+
+    fn show_row(&mut self, ui: &mut Ui, index: usize) -> Option<Action> {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let mut action = None;
+            let row = &self.rows[index];
+            let name = row.source.name();
+            if row.source.configurable() {
+                let tune = icon_button(ui, ICON_TUNE, &format!("Configure {name}"));
+                let editing = matches!(&self.form, Some((editing, _)) if *editing == index);
+                if tune.clicked() {
+                    self.form = if editing {
+                        None
+                    } else {
+                        SuggesterForm::new(&row.source).map(|form| (index, form))
+                    };
+                }
+                if let Some((editing, form)) = &mut self.form
+                    && *editing == index
+                {
+                    let mut open = true;
+                    action = Popup::from_response(&tune)
+                        .open_bool(&mut open)
+                        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+                        .align(RectAlign::BOTTOM_END)
+                        .show(|ui| form.show(ui))
+                        .and_then(|response| response.inner);
+                    if !open {
+                        self.form = None;
                     }
                 }
-            });
-        }
-        action
+            } else {
+                icon_slot(ui);
+            }
+            match &row.source {
+                Source::Suggester(suggester) => {
+                    let kind = suggester.kind();
+                    let default = kind == self.default_suggester;
+                    let hover = if default {
+                        "The default login suggester"
+                    } else {
+                        "Make the default login suggester"
+                    };
+                    if star_button(ui, default, hover) && !default {
+                        action = Some(Action::SetDefaultSuggester(kind));
+                    }
+                }
+                Source::Fallback(_) => icon_slot(ui),
+            }
+            let missing = match &row.source {
+                Source::Suggester(_) => "not found",
+                Source::Fallback(_) => "not set",
+            };
+            let login = row
+                .login
+                .as_ref()
+                .map(|login| login.expose_secret().as_str());
+            let text = alternative_text(ui, login, missing, name);
+            let clicked = ui
+                .with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+                    ui.add_enabled(login.is_some(), Button::new(text))
+                })
+                .inner
+                .clicked();
+            if clicked && let Some(login) = &row.login {
+                self.login = login.clone();
+            }
+            action
+        })
+        .inner
     }
 
     fn show_password(
@@ -278,27 +353,34 @@ impl Account {
     }
 }
 
+struct Row {
+    source: Source,
+    login: Option<Secret>,
+}
+
 fn now() -> Duration {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
 }
 
-fn alternative_text(ui: &Ui, login: &str, suggester: &str) -> LayoutJob {
-    let color = ui.visuals().text_color();
+fn alternative_text(ui: &Ui, login: Option<&str>, missing: &str, source: &str) -> LayoutJob {
+    let weak = TextFormat::simple(
+        TextStyle::Button.resolve(ui.style()),
+        ui.visuals().weak_text_color(),
+    );
     let mut job = LayoutJob::default();
-    job.append(
-        login,
-        0.0,
-        TextFormat::simple(TextStyle::Monospace.resolve(ui.style()), color),
-    );
-    job.append(
-        &format!(" ({suggester})"),
-        0.0,
-        TextFormat::simple(
-            TextStyle::Button.resolve(ui.style()),
-            ui.visuals().weak_text_color(),
+    match login {
+        Some(login) => job.append(
+            login,
+            0.0,
+            TextFormat::simple(
+                TextStyle::Monospace.resolve(ui.style()),
+                ui.visuals().text_color(),
+            ),
         ),
-    );
+        None => job.append(missing, 0.0, weak.clone()),
+    }
+    job.append(&format!(" ({source})"), 0.0, weak);
     job
 }

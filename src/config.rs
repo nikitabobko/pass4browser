@@ -1,5 +1,5 @@
 use crate::Result;
-use crate::login_suggester::LoginSuggester;
+use crate::login_suggester::LoginSuggesters;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
@@ -15,7 +15,10 @@ const HEADER: &str = "\
 #[derive(Serialize, Deserialize)]
 pub struct Config {
     version: u32,
-    pub default_login_suggester: LoginSuggester,
+    #[serde(default)]
+    pub login_suggesters: LoginSuggesters,
+    #[serde(default)]
+    pub global_fallback_login: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gpg_path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -28,7 +31,8 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             version: VERSION,
-            default_login_suggester: LoginSuggester::default(),
+            login_suggesters: LoginSuggesters::default(),
+            global_fallback_login: String::new(),
             gpg_path: None,
             store_dir: None,
             git_path: None,

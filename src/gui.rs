@@ -6,7 +6,7 @@ mod error_window;
 mod suggester;
 
 use crate::config::Config;
-use crate::login_suggester::LoginSuggester;
+use crate::login_suggester::{LoginSuggester, SuggesterKind};
 use crate::protocol::{self, FieldKind, FillOutcome, Incoming, Outgoing, Page};
 use crate::secret::Secret;
 use crate::{Result, clipboard, mouse_pointer, password_store};
@@ -22,7 +22,7 @@ use eframe::egui::{
 };
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
-    ICON_CHECK, ICON_CONTENT_COPY, ICON_VISIBILITY, ICON_VISIBILITY_OFF,
+    ICON_CHECK, ICON_CONTENT_COPY, ICON_STAR, ICON_VISIBILITY, ICON_VISIBILITY_OFF,
 };
 use std::io;
 use std::path::PathBuf;
@@ -30,7 +30,6 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
-use suggester::SuggesterForm;
 
 const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
 const POINTER_GAP: f32 = 12.0;
@@ -179,8 +178,9 @@ pub enum Action {
     Open(String),
     Back,
     Autofill,
-    ConfigureSuggester,
+    SetDefaultSuggester(SuggesterKind),
     SaveSuggester(LoginSuggester),
+    SaveFallbackLogin(String),
     SetPath(PathSetting, String),
     CopyNonSecret(&'static str, String),
     CopySecret(&'static str, Secret),
@@ -196,7 +196,6 @@ enum View {
     AccountList,
     Decrypting(String),
     Autofill,
-    Suggester(SuggesterForm),
     Edit(EditForm),
     /// The form to return to on Done
     Commit(EditForm, CommitView),
@@ -299,6 +298,16 @@ impl App {
         self.paths = Paths::detect(&self.config);
     }
 
+    fn save_login_config(&mut self) {
+        self.save_config();
+        if let Some(account) = self.account.take() {
+            let field = account.field;
+            let mut account = Account::new(account.path, account.plaintext, &self.config);
+            account.field = field;
+            self.account = Some(account);
+        }
+    }
+
     fn show_account_list(&mut self) {
         self.account = None;
         self.view = View::AccountList;
@@ -363,31 +372,23 @@ impl App {
             Action::Open(path) => self.open(path, ctx),
             Action::Back => {
                 self.view = match std::mem::take(&mut self.view) {
-                    View::Suggester(_) => View::Autofill,
                     View::Edit(_) if self.account.is_some() => View::Autofill,
                     View::Commit(form, _) => View::Edit(form),
                     _ => return self.show_account_list(),
                 }
             }
             Action::Autofill => self.autofill(),
-            Action::ConfigureSuggester => {
-                let form = SuggesterForm::new(&self.config.default_login_suggester);
-                self.view = View::Suggester(form);
+            Action::SetDefaultSuggester(kind) => {
+                self.config.login_suggesters.default = kind;
+                self.save_login_config();
             }
             Action::SaveSuggester(suggester) => {
-                self.config.default_login_suggester = suggester;
-                self.save_config();
-                if let Some(account) = self.account.take() {
-                    let field = account.field;
-                    let mut account = Account::new(
-                        account.path,
-                        account.plaintext,
-                        &self.config.default_login_suggester,
-                    );
-                    account.field = field;
-                    self.account = Some(account);
-                }
-                self.view = View::Autofill;
+                self.config.login_suggesters.set(suggester);
+                self.save_login_config();
+            }
+            Action::SaveFallbackLogin(login) => {
+                self.config.global_fallback_login = login;
+                self.save_login_config();
             }
             Action::SetPath(setting, value) => {
                 let value = (!value.is_empty()).then(|| value.into());
@@ -576,8 +577,7 @@ impl App {
                 }
                 match result {
                     Ok(plaintext) => {
-                        let account =
-                            Account::new(path, plaintext, &self.config.default_login_suggester);
+                        let account = Account::new(path, plaintext, &self.config);
                         if let Some(e) = account.otp_error() {
                             self.report(e);
                         }
@@ -600,11 +600,7 @@ impl App {
                 };
                 match result {
                     Ok(committing) => {
-                        let mut account = Account::new(
-                            path.clone(),
-                            content,
-                            &self.config.default_login_suggester,
-                        );
+                        let mut account = Account::new(path.clone(), content, &self.config);
                         match &self.account {
                             Some(edited) => account.field = edited.field,
                             None => account = account.with_first_field(&self.page),
@@ -731,7 +727,6 @@ impl eframe::App for Window<'_> {
                         .account
                         .as_mut()
                         .and_then(|account| account.show(ui, app.moved_origin.is_some(), copied)),
-                    View::Suggester(form) => form.show(ui),
                     View::Edit(form) => form.show(ui, &app.paths),
                     View::Commit(_, view) => view.show(ui),
                 }
@@ -852,6 +847,13 @@ fn icon_button(ui: &mut Ui, icon: MaterialIcon, hover: &str) -> Response {
         .on_hover_text(hover)
 }
 
+fn icon_slot(ui: &mut Ui) {
+    ui.scope(|ui| {
+        ui.set_invisible();
+        icon_button(ui, ICON_CHECK, "");
+    });
+}
+
 fn copy_button(ui: &mut Ui, key: &'static str, copied: Option<&'static str>, hover: &str) -> bool {
     let icon = if copied == Some(key) {
         ICON_CHECK
@@ -868,6 +870,18 @@ fn reveal_button(ui: &mut Ui, revealed: bool, hover: &str) -> bool {
         ICON_VISIBILITY
     };
     icon_button(ui, icon, hover).clicked()
+}
+
+fn star_button(ui: &mut Ui, starred: bool, hover: &str) -> bool {
+    let color = if starred {
+        ui.visuals().selection.bg_fill
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    let button = Button::new(ICON_STAR.rich_text().size(ICON_SIZE).color(color));
+    ui.add_sized([ICON_BUTTON_SIZE, ICON_BUTTON_SIZE], button)
+        .on_hover_text(hover)
+        .clicked()
 }
 
 fn key_hint_label(ui: &Ui, text: &str, key: &str, color: Color32, key_color: Color32) -> LayoutJob {
