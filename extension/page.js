@@ -107,8 +107,7 @@ if (!globalThis.pass4browser) {
       origin: location.origin,
       hostname: location.hostname,
       fields: kinds,
-      anchor: kinds.find(kind => fields[kind] === element)
-        ?? (fields.password && isPasswordType(element) ? 'password' : null),
+      anchor: kinds.find(kind => kind !== 'password' && fields[kind] === element) ?? null,
     }
   }
 
