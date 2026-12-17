@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::io::{self, Read, Write};
 
-pub const VERSION: u64 = 3;
+pub const VERSION: u64 = 4;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -73,10 +73,6 @@ pub enum Outgoing {
     Ready {
         v: u64,
     },
-    Waiting {
-        seconds: u64,
-    },
-    Reopened,
     Fill {
         origin: String,
         field: FieldKind,

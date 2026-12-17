@@ -1,5 +1,5 @@
 const HOST_NAME = 'pass4browser'
-const PROTOCOL_VERSION = 3
+const PROTOCOL_VERSION = 4
 const ALL_URLS = { origins: ['<all_urls>'] }
 const FIELD_ICON_SCRIPT = 'field-icon'
 const FIELD_ICON_MENU = 'field-icon'
@@ -13,7 +13,6 @@ const FILL_SUBMENUS = [
 ]
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
 const FRAME_PRIORITY = ['password', 'otp', 'login']
-const COUNTDOWN_COLOR = '#1f2937'
 
 const sessions = new Map()
 
@@ -104,10 +103,7 @@ chrome.tabs.onUpdated.addListener((tabId, { status }) => {
       postPage(session, result, false)
       return watch(tabId, frameId)
     })
-    .catch(() => {
-      if (sessions.get(tabId) !== session) return
-      endSession(tabId, session)
-    })
+    .catch(() => {})
 })
 
 chrome.tabs.onRemoved.addListener(tabId => {
@@ -149,7 +145,7 @@ async function detectIn(target, func = () => globalThis.pass4browser.detect(null
 function startOrFocus(tabId, frameId, page, targetKinds = null) {
   const existing = sessions.get(tabId)
   const session = existing ?? connect(tabId)
-  Object.assign(session, { frameId, targetKinds, unfilledKinds: targetKinds })
+  Object.assign(session, { frameId, targetKinds })
   const message = existing ? { _msg: 'page', focus: true } : { _msg: 'start', v: PROTOCOL_VERSION }
   session.port.postMessage({ ...message, page: forHost(session, page) })
   watch(tabId, frameId).catch(() => {})
@@ -171,26 +167,6 @@ function connect(tabId) {
 function endSession(tabId, session) {
   session.port.disconnect()
   if (sessions.get(tabId) === session) sessions.delete(tabId)
-  stopCountdown(tabId, session)
-}
-
-function startCountdown(tabId, session, seconds) {
-  clearInterval(session.countdown)
-  const deadline = Date.now() + seconds * 1000
-  const tick = () => {
-    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
-    chrome.action.setBadgeText({ tabId, text: String(left) }).catch(() => {})
-  }
-  chrome.action.setBadgeBackgroundColor({ tabId, color: COUNTDOWN_COLOR }).catch(() => {})
-  tick()
-  session.countdown = setInterval(tick, 1000)
-}
-
-function stopCountdown(tabId, session) {
-  if (session.countdown === undefined) return
-  clearInterval(session.countdown)
-  session.countdown = undefined
-  chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {})
 }
 
 function forHost(session, page) {
@@ -212,24 +188,11 @@ async function onHostMessage(tabId, session, message) {
       session.ready = true
       clearError(tabId)
       return
-    case 'waiting':
-      startCountdown(tabId, session, message.seconds)
-      return
-    case 'reopened':
-      stopCountdown(tabId, session)
-      return
     case 'fill': {
       const { origin, field, value } = message
       const result = await fill(tabId, session.frameId, origin, field, value, session.targetKinds)
       if (sessions.get(tabId) !== session) return
-      if (result.outcome === 'filled') {
-        session.targetKinds = null
-        session.unfilledKinds = session.unfilledKinds?.filter(kind => kind !== field) ?? null
-        if (session.unfilledKinds?.length === 0) {
-          endSession(tabId, session)
-          return
-        }
-      }
+      if (result.outcome === 'filled') session.targetKinds = null
       session.port.postMessage({ _msg: 'fill_result', ...result })
     }
   }

@@ -34,7 +34,6 @@ use std::time::{Duration, Instant};
 const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
 const POINTER_GAP: f32 = 12.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
-const REOPEN_TIMEOUT: Duration = Duration::from_secs(30);
 const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
 const ACTIONS_GAP: f32 = 4.0;
@@ -63,30 +62,20 @@ pub fn run(page: Page) -> Result {
     spawn_stdin_reader(ctx.clone(), events_tx.clone());
     let error_viewport = viewport(error_window::TITLE, error_window::SIZE, icon);
     let mut app = App::new(page, events_tx, events, error_viewport);
-    let mut ready = Some(Outgoing::Ready {
-        v: protocol::VERSION,
-    });
-    loop {
-        app.placed = false;
-        app.reopen_on = None;
-        eframe::run_native_ext(
-            "pass4browser",
-            options.clone(),
-            Some(ctx.clone()),
-            Box::new(|_| {
-                if let Some(ready) = ready.take() {
-                    send(&ready)?;
-                }
-                Ok(Box::new(Window(&mut app)))
-            }),
-        )?;
-        if let Some(failure) = app.failure.take() {
-            return Err(failure.into());
-        }
-        if !app.wait_for_reopen()? {
-            return Ok(());
-        }
-        send(&Outgoing::Reopened)?;
+    eframe::run_native_ext(
+        "pass4browser",
+        options,
+        Some(ctx),
+        Box::new(|_| {
+            send(&Outgoing::Ready {
+                v: protocol::VERSION,
+            })?;
+            Ok(Box::new(Window(&mut app)))
+        }),
+    )?;
+    match app.failure {
+        Some(failure) => Err(failure.into()),
+        None => Ok(()),
     }
 }
 
@@ -223,8 +212,6 @@ struct App {
     pending_fill: bool,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
-    /// The field that brings the window back after it closes
-    reopen_on: Option<FieldKind>,
 }
 
 impl App {
@@ -256,7 +243,6 @@ impl App {
             pending_fill: false,
             copied: None,
             placed: false,
-            reopen_on: None,
         };
         if let Some(e) = config_error {
             app.report(format!("Using the default config: {e}"));
@@ -271,7 +257,7 @@ impl App {
 
     fn fail(&mut self, error: impl ToString, ctx: &egui::Context) {
         self.failure = Some(error.to_string());
-        self.close(ctx);
+        ctx.send_viewport_cmd(ViewportCommand::Close);
     }
 
     fn load_entries(&mut self) {
@@ -499,46 +485,14 @@ impl App {
         }
     }
 
-    fn wait_for_reopen(&mut self) -> Result<bool> {
-        let Some(field) = self.reopen_on else {
-            return Ok(false);
-        };
-        let deadline = Instant::now() + REOPEN_TIMEOUT;
-        send(&Outgoing::Waiting {
-            seconds: REOPEN_TIMEOUT.as_secs(),
-        })?;
-        while !self.page.fields.contains(&field) {
-            match self
-                .events
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            {
-                Ok(Event::Message(Incoming::Page { page, focus })) => {
-                    self.set_page(page);
-                    if focus {
-                        return Ok(true);
-                    }
-                }
-                Ok(Event::Message(Incoming::Start { .. })) => {
-                    return Err(UNEXPECTED_START.into());
-                }
-                Ok(Event::ReadFailed(e)) => return Err(e.into()),
-                Ok(Event::Disconnected) | Err(_) => return Ok(false),
-                Ok(_) => {}
-            }
-        }
-        Ok(true)
-    }
-
-    fn close(&mut self, ctx: &egui::Context) {
-        self.reopen_on = None;
-        ctx.send_viewport_cmd(ViewportCommand::Close);
-    }
-
     fn handle(&mut self, event: Event, ctx: &egui::Context) {
         match event {
             Event::Message(Incoming::Page { page, focus }) => {
+                let field_appeared = self.awaited_field().is_some_and(|field| {
+                    page.fields.contains(&field) && !self.page.fields.contains(&field)
+                });
                 self.set_page(page);
-                if focus {
+                if focus || field_appeared {
                     ctx.send_viewport_cmd(ViewportCommand::Focus);
                 }
             }
@@ -556,21 +510,16 @@ impl App {
                     return;
                 }
                 let (View::Autofill, Some(account)) = (&self.view, &mut self.account) else {
-                    return self.close(ctx);
-                };
-                let Some(next) = account.next_field() else {
-                    return self.close(ctx);
+                    return;
                 };
                 self.notice = format!("Filled the {}", account.field.name());
-                account.field = next;
-                if !self.page.fields.contains(&next) {
-                    self.reopen_on = Some(next);
-                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                if let Some(next) = account.next_field() {
+                    account.field = next;
                 }
             }
             Event::Message(Incoming::Start { .. }) => self.fail(UNEXPECTED_START, ctx),
             Event::ReadFailed(e) => self.fail(e, ctx),
-            Event::Disconnected => self.close(ctx),
+            Event::Disconnected => ctx.send_viewport_cmd(ViewportCommand::Close),
             Event::Decrypted { path, result } => {
                 if !matches!(&self.view, View::Decrypting(waiting) if *waiting == path) {
                     return;
@@ -650,6 +599,11 @@ impl App {
         }
     }
 
+    fn awaited_field(&self) -> Option<FieldKind> {
+        let account = self.account.as_ref()?;
+        matches!(self.view, View::Autofill).then_some(account.field)
+    }
+
     fn place_window(&self, ctx: &egui::Context) {
         let pixels_per_point = ctx
             .input(|i| i.viewport().native_pixels_per_point)
@@ -700,7 +654,7 @@ impl eframe::App for Window<'_> {
             (escape_closes && i.key_pressed(Key::Escape))
                 || i.consume_key(Modifiers::COMMAND, Key::W)
         }) {
-            app.close(&ctx);
+            ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         let copied = app.copied(&ctx);
         let action = CentralPanel::default()

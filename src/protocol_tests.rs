@@ -28,18 +28,18 @@ fn page_json() -> Value {
 
 #[test]
 fn start() {
-    let input = frame(&json!({ "_msg": "start", "v": 3, "page": page_json() }));
+    let input = frame(&json!({ "_msg": "start", "v": 4, "page": page_json() }));
     assert_eq!(read_start(&mut input.as_slice()).unwrap(), page());
 }
 
 #[test]
 fn start_errors() {
-    let input = frame(&json!({ "_msg": "start", "v": 4, "something": "else" }));
+    let input = frame(&json!({ "_msg": "start", "v": 5, "something": "else" }));
     assert_eq!(
         read_start(&mut input.as_slice()).unwrap_err().to_string(),
-        "unsupported protocol version 4, the host speaks 3"
+        "unsupported protocol version 5, the host speaks 4"
     );
-    let input = frame(&json!({ "_msg": "page", "v": 3, "page": page_json(), "focus": true }));
+    let input = frame(&json!({ "_msg": "page", "v": 4, "page": page_json(), "focus": true }));
     assert!(read_start(&mut input.as_slice()).is_err());
     assert!(read_start(&mut [].as_slice()).is_err());
 }
@@ -101,22 +101,12 @@ fn outgoing() {
         value: Secret::new("hunter2".into()),
     };
     write(&mut output, &fill).unwrap();
-    write(&mut output, &Outgoing::Waiting { seconds: 30 }).unwrap();
-    write(&mut output, &Outgoing::Reopened).unwrap();
     let mut output = output.as_slice();
     assert_eq!(
         read::<Value>(&mut output).unwrap(),
         Some(
             json!({ "_msg": "fill", "origin": "https://example.org", "field": "password", "value": "hunter2" })
         )
-    );
-    assert_eq!(
-        read::<Value>(&mut output).unwrap(),
-        Some(json!({ "_msg": "waiting", "seconds": 30 }))
-    );
-    assert_eq!(
-        read::<Value>(&mut output).unwrap(),
-        Some(json!({ "_msg": "reopened" }))
     );
     assert!(output.is_empty());
 }
