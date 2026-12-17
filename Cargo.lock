@@ -2426,6 +2426,7 @@ dependencies = [
  "egui_material_icons",
  "getrandom 0.4.3",
  "hmac",
+ "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "serde",

@@ -7,6 +7,7 @@ mod suggester;
 
 use crate::config::Config;
 use crate::login_suggester::{LoginSuggester, SuggesterKind};
+use crate::previous_app::PreviousApp;
 use crate::protocol::{self, FieldKind, FillOutcome, Incoming, Outgoing, Page};
 use crate::secret::Secret;
 use crate::{Result, clipboard, mouse_pointer, password_store};
@@ -31,6 +32,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+const TITLE: &str = "pass4browser";
 const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
 const POINTER_GAP: f32 = 12.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
@@ -52,7 +54,7 @@ const COMMAND_KEY: &str = if cfg!(target_os = "macos") {
 pub fn run(page: Page) -> Result {
     let icon = Arc::new(eframe::icon_data::from_png_bytes(ICON_PNG)?);
     let options = eframe::NativeOptions {
-        viewport: viewport("pass4browser", WINDOW_SIZE, icon.clone()),
+        viewport: viewport(TITLE, WINDOW_SIZE, icon.clone()),
         ..Default::default()
     };
     let ctx = egui::Context::default();
@@ -212,6 +214,9 @@ struct App {
     pending_fill: bool,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
+    /// The app that was in front when the window opened, usually the browser
+    previous_app: Option<PreviousApp>,
+    title: String,
     focused_once: bool,
     /// The size to restore, while the window is collapsed to its title bar
     expanded_size: Option<Vec2>,
@@ -246,6 +251,8 @@ impl App {
             pending_fill: false,
             copied: None,
             placed: false,
+            previous_app: PreviousApp::capture(),
+            title: TITLE.to_string(),
             focused_once: false,
             expanded_size: None,
         };
@@ -518,8 +525,15 @@ impl App {
                     return;
                 };
                 self.notice = format!("Filled the {}", account.field.name());
-                if let Some(next) = account.next_field() {
-                    account.field = next;
+                let next = account.next_field();
+                match next {
+                    Some(next) => account.field = next,
+                    None => account.filled_all = true,
+                }
+                if next.is_none_or(|next| !self.page.fields.contains(&next))
+                    && let Some(previous_app) = &self.previous_app
+                {
+                    previous_app.activate();
                 }
             }
             Event::Message(Incoming::Start { .. }) => self.fail(UNEXPECTED_START, ctx),
@@ -646,6 +660,26 @@ impl App {
                 ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
             }
             _ => {}
+        }
+        let title = match self.expanded_size {
+            Some(_) => self.collapsed_title(),
+            None => TITLE.to_string(),
+        };
+        if title != self.title {
+            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+    }
+
+    fn collapsed_title(&self) -> String {
+        match (&self.view, &self.account) {
+            (View::Autofill, Some(account)) if account.filled_all => {
+                format!("{TITLE} · all filled")
+            }
+            (View::Autofill, Some(account)) => {
+                format!("{TITLE} · next: {} · click to expand", account.field.name())
+            }
+            _ => format!("{TITLE} · click to expand"),
         }
     }
 
