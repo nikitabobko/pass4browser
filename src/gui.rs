@@ -212,6 +212,9 @@ struct App {
     pending_fill: bool,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
+    focused_once: bool,
+    /// The size to restore, while the window is collapsed to its title bar
+    expanded_size: Option<Vec2>,
 }
 
 impl App {
@@ -243,6 +246,8 @@ impl App {
             pending_fill: false,
             copied: None,
             placed: false,
+            focused_once: false,
+            expanded_size: None,
         };
         if let Some(e) = config_error {
             app.report(format!("Using the default config: {e}"));
@@ -624,6 +629,26 @@ impl App {
         ctx.send_viewport_cmd(ViewportCommand::Focus);
     }
 
+    fn collapse_unless_focused(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|i| i.focused);
+        self.focused_once |= focused;
+        let collapse = self.focused_once && !focused && self.errors.is_empty();
+        match (collapse, self.expanded_size) {
+            (true, None) => {
+                let size = ctx
+                    .input(|i| i.viewport().inner_rect)
+                    .map_or(WINDOW_SIZE, |rect| rect.size());
+                self.expanded_size = Some(size);
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(size.x, 0.0)));
+            }
+            (false, Some(size)) => {
+                self.expanded_size = None;
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+            }
+            _ => {}
+        }
+    }
+
     fn copied(&self, ctx: &egui::Context) -> Option<&'static str> {
         let (key, at) = self.copied?;
         let remaining = COPIED_FEEDBACK.checked_sub(at.elapsed())?;
@@ -649,6 +674,7 @@ impl eframe::App for Window<'_> {
             app.placed = true;
             app.place_window(&ctx);
         }
+        app.collapse_unless_focused(&ctx);
         let escape_closes = matches!(app.view, View::AccountList) && !ctx.any_popup_open();
         if ctx.input_mut(|i| {
             (escape_closes && i.key_pressed(Key::Escape))
