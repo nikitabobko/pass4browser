@@ -526,14 +526,14 @@ impl App {
                 };
                 self.notice = format!("Filled the {}", account.field.name());
                 let next = account.next_field();
-                match next {
-                    Some(next) => account.field = next,
-                    None => account.filled_all = true,
-                }
                 if next.is_none_or(|next| !self.page.fields.contains(&next))
                     && let Some(previous_app) = &self.previous_app
                 {
                     previous_app.activate();
+                }
+                match next {
+                    Some(next) => account.field = next,
+                    None => ctx.send_viewport_cmd(ViewportCommand::Close),
                 }
             }
             Event::Message(Incoming::Start { .. }) => self.fail(UNEXPECTED_START, ctx),
@@ -673,9 +673,6 @@ impl App {
 
     fn collapsed_title(&self) -> String {
         match (&self.view, &self.account) {
-            (View::Autofill, Some(account)) if account.filled_all => {
-                format!("{TITLE} · all filled")
-            }
             (View::Autofill, Some(account)) => {
                 format!("{TITLE} · next: {} · click to expand", account.field.name())
             }

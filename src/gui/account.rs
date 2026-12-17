@@ -27,7 +27,6 @@ pub struct Account {
     pub password: Secret,
     /// The field that the autofill view of the account fills
     pub field: FieldKind,
-    pub filled_all: bool,
     rows: Vec<Row>,
     default_suggester: SuggesterKind,
     /// The row whose settings popup is open
@@ -71,7 +70,6 @@ impl Account {
                 .as_ref()
                 .map(|lines| lines.first().unwrap_or(&"").to_string()),
             field: FieldKind::Login,
-            filled_all: false,
             rows,
             default_suggester,
             form: None,
