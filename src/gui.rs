@@ -450,12 +450,7 @@ impl App {
         };
         let old_path = form.original_path.clone();
         let path = form.path.trim().to_string();
-        let content = form.content.clone().map(|mut content| {
-            if !content.is_empty() && !content.ends_with('\n') {
-                content.push('\n');
-            }
-            content
-        });
+        let content = form.content_to_save();
         form.saving = true;
         let events = self.events_tx.clone();
         let ctx = ctx.clone();

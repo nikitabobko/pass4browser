@@ -15,6 +15,7 @@ pub struct EditForm {
     pub original_path: Option<String>,
     pub path: String,
     pub content: Secret,
+    original_content: Secret,
     pub saving: bool,
     editing_git_path: Option<PathEdit>,
     focus_content: bool,
@@ -23,12 +24,22 @@ pub struct EditForm {
 impl EditForm {
     pub fn new(original_path: Option<String>, path: String, content: Secret) -> EditForm {
         EditForm {
+            original_content: content_to_save(content.clone()),
             original_path,
             path,
             content,
             focus_content: true,
             ..EditForm::default()
         }
+    }
+
+    pub fn content_to_save(&self) -> Secret {
+        content_to_save(self.content.clone())
+    }
+
+    fn has_changes(&self) -> bool {
+        self.original_path.as_deref() != Some(self.path.trim())
+            || self.content_to_save().expose_secret() != self.original_content.expose_secret()
     }
 
     fn regenerate_first_line(&mut self) -> Option<Action> {
@@ -53,7 +64,7 @@ impl EditForm {
                 action = Some(Action::Back);
             } else if command_pressed(ui, Key::R) {
                 action = self.regenerate_first_line();
-            } else if command_pressed(ui, Key::Enter) {
+            } else if command_pressed(ui, Key::Enter) && self.has_changes() {
                 action = Some(Action::SaveEdit);
             }
         }
@@ -109,9 +120,13 @@ impl EditForm {
                 }
             });
 
+        let has_changes = self.has_changes();
         actions(ui, |ui| {
             ui.add_enabled_ui(!self.saving, |ui| {
-                if primary_button(ui, "Save & commit", &format!("{COMMAND_KEY}+Enter")).clicked() {
+                let save = ui.add_enabled_ui(has_changes, |ui| {
+                    primary_button(ui, "Save & commit", &format!("{COMMAND_KEY}+Enter"))
+                });
+                if save.inner.clicked() {
                     action = Some(Action::SaveEdit);
                 }
                 if cancel_button(ui, "Cancel").clicked() {
@@ -124,4 +139,13 @@ impl EditForm {
         });
         action.or(git_action)
     }
+}
+
+fn content_to_save(content: Secret) -> Secret {
+    content.map(|mut content| {
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content
+    })
 }
