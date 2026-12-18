@@ -1,8 +1,8 @@
 use super::suggester::{Source, SuggesterForm};
 use super::{
-    ACTIONS_GAP, Action, Labels, actions, cancel_button, cancel_pressed, command_pressed,
-    copy_button, field, icon_button, icon_slot, primary_button, reveal_button, star_button,
-    submit_pressed,
+    ACTIONS_GAP, Action, ICON_BUTTON_SIZE, Labels, actions, cancel_button, cancel_pressed,
+    command_pressed, copy_button, field, icon_button, icon_slot, primary_button, reveal_button,
+    star_button, submit_pressed,
 };
 use crate::config::Config;
 use crate::login_suggester::SuggesterKind;
@@ -22,6 +22,7 @@ const FIELDS: [FieldKind; 3] = [FieldKind::Login, FieldKind::Password, FieldKind
 const TAB_PADDING: Vec2 = vec2(12.0, 6.0);
 const TAB_GAP: f32 = 2.0;
 const TAB_INACTIVE_DROP: f32 = 3.0;
+const COUNTDOWN_WARNING_SECS: u64 = 5;
 
 pub struct Account {
     pub path: String,
@@ -424,16 +425,17 @@ impl Account {
     ) -> Option<Action> {
         let now = now();
         let otp = self.otp(now.as_secs())?;
-        if let Ok((_, expires_at)) = &otp {
+        if otp.is_ok() {
             ui.ctx()
-                .request_repaint_after(Duration::from_secs(*expires_at).saturating_sub(now));
+                .request_repaint_after(Duration::from_secs(now.as_secs() + 1) - now);
         }
         let mut action = None;
         labels.row(ui, "otp:", |ui| match &otp {
-            Ok((code, _)) => {
+            Ok((code, expires_at)) => {
                 if copy_button(ui, "otp", copied, "Copy OTP code") {
                     action = Some(Action::CopySecret("otp", code.clone()));
                 }
+                countdown(ui, expires_at - now.as_secs());
                 ui.add(field(&mut code.expose_secret().as_str()).font(TextStyle::Monospace));
             }
             Err(_) => {
@@ -492,6 +494,29 @@ fn now() -> Duration {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
+}
+
+fn countdown(ui: &mut Ui, remaining: u64) {
+    let visuals = ui.visuals();
+    let color = if remaining <= COUNTDOWN_WARNING_SECS {
+        visuals.error_fg_color
+    } else {
+        visuals.weak_text_color()
+    };
+    let font = TextStyle::Monospace.resolve(ui.style());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(format!("{remaining}s"), font.clone(), color);
+    let min_width = ui
+        .painter()
+        .layout_no_wrap("00s".into(), font, color)
+        .size()
+        .x;
+    let size = vec2(galley.size().x.max(min_width), ICON_BUTTON_SIZE);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    response.on_hover_text(format!("The code changes in {remaining} s"));
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, color);
 }
 
 fn alternative_text(ui: &Ui, login: Option<&str>, missing: &str, source: &str) -> LayoutJob {
