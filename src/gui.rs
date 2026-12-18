@@ -651,10 +651,11 @@ impl App {
     fn collapse_unless_focused(&mut self, ctx: &egui::Context) {
         let focused = ctx.input(|i| i.focused);
         self.focused_once |= focused;
-        let collapse = self.focused_once
-            && !focused
-            && self.errors.is_empty()
-            && !matches!(self.view, View::Decrypting(_));
+        let collapsible_view = match self.view {
+            View::AccountList | View::Autofill => true,
+            View::Decrypting(_) | View::Edit(_) | View::Commit(..) => false,
+        };
+        let collapse = self.focused_once && !focused && self.errors.is_empty() && collapsible_view;
         match (collapse, &self.collapsed) {
             (true, None) => {
                 let size = ctx
