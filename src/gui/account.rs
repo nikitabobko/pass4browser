@@ -162,7 +162,7 @@ impl Account {
             format!("Autofill {}", self.field.name())
         };
         action = match self.field {
-            FieldKind::Login => self.show_login(ui, labels),
+            FieldKind::Login => self.show_login(ui, labels, copied),
             FieldKind::Password => self.show_password(ui, labels, copied),
             FieldKind::Otp => self.show_otp(ui, labels, copied),
         }
@@ -289,12 +289,20 @@ impl Account {
         }
     }
 
-    fn show_login(&mut self, ui: &mut Ui, labels: Labels) -> Option<Action> {
+    fn show_login(
+        &mut self,
+        ui: &mut Ui,
+        labels: Labels,
+        copied: Option<&'static str>,
+    ) -> Option<Action> {
+        let mut action = None;
         labels.row(ui, "login:", |ui| {
+            if copy_button(ui, "login", copied, "Copy login") {
+                action = Some(Action::CopySecret("login", self.login.clone()));
+            }
             ui.add(field(self.login.expose_secret_mut()).font(TextStyle::Monospace));
         });
         labels.indented(ui, |ui| {
-            let mut action = None;
             for index in 0..self.rows.len() {
                 action = self.show_row(ui, index).or(action);
             }
