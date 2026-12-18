@@ -308,6 +308,7 @@ impl Account {
             if copy_button(ui, "login", copied, "Copy login") {
                 action = Some(Action::CopySecret("login", self.login.clone()));
             }
+            icon_slot(ui);
             ui.add(field(self.login.expose_secret_mut()).font(TextStyle::Monospace));
         });
         for index in 0..self.rows.len() {
