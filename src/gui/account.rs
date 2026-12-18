@@ -30,6 +30,7 @@ pub struct Account {
     pub password: Secret,
     /// The field that the autofill view of the account fills
     pub field: FieldKind,
+    filled: Vec<FieldKind>,
     rows: Vec<Row>,
     default_suggester: SuggesterKind,
     /// The row whose settings popup is open
@@ -73,6 +74,7 @@ impl Account {
                 .as_ref()
                 .map(|lines| lines.first().unwrap_or(&"").to_string()),
             field: FieldKind::Login,
+            filled: Vec::new(),
             rows,
             default_suggester,
             form: None,
@@ -105,12 +107,23 @@ impl Account {
         self
     }
 
-    pub fn next_field(&self) -> Option<FieldKind> {
-        FIELDS
-            .into_iter()
-            .skip_while(|&field| field != self.field)
-            .skip(1)
-            .find(|&field| self.has(field))
+    pub fn keep_progress(mut self, previous: &Account) -> Account {
+        self.field = previous.field;
+        self.filled = previous.filled.clone();
+        self
+    }
+
+    pub fn mark_filled(&mut self) {
+        if !self.filled.contains(&self.field) {
+            self.filled.push(self.field);
+        }
+    }
+
+    pub fn next_unfilled_field(&self) -> Option<FieldKind> {
+        let current = FIELDS.iter().position(|&field| field == self.field)?;
+        (1..FIELDS.len())
+            .map(|offset| FIELDS[(current + offset) % FIELDS.len()])
+            .find(|&field| self.has(field) && !self.filled.contains(&field))
     }
 
     fn has(&self, field: FieldKind) -> bool {

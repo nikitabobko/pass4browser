@@ -309,10 +309,10 @@ impl App {
     fn save_login_config(&mut self) {
         self.save_config();
         if let Some(account) = self.account.take() {
-            let field = account.field;
-            let mut account = Account::new(account.path, account.plaintext, &self.config);
-            account.field = field;
-            self.account = Some(account);
+            self.account = Some(
+                Account::new(account.path.clone(), account.plaintext.clone(), &self.config)
+                    .keep_progress(&account),
+            );
         }
     }
 
@@ -534,7 +534,8 @@ impl App {
                     return;
                 };
                 self.notice = format!("Filled the {}", account.field.name());
-                let next = account.next_field();
+                account.mark_filled();
+                let next = account.next_unfilled_field();
                 if next.is_none_or(|next| !self.page.fields.contains(&next))
                     && let Some(previous_app) = &self.previous_app
                 {
@@ -577,11 +578,11 @@ impl App {
                 };
                 match result {
                     Ok(committing) => {
-                        let mut account = Account::new(path.clone(), content, &self.config);
-                        match &self.account {
-                            Some(edited) => account.field = edited.field,
-                            None => account = account.with_first_field(&self.page),
-                        }
+                        let account = Account::new(path.clone(), content, &self.config);
+                        let account = match &self.account {
+                            Some(edited) => account.keep_progress(edited),
+                            None => account.with_first_field(&self.page),
+                        };
                         let otp_error = account.otp_error();
                         self.account = Some(account);
                         if committing {
