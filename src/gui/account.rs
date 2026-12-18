@@ -11,8 +11,8 @@ use crate::protocol::{FieldKind, Page};
 use crate::secret::Secret;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    Align, Button, Frame, Key, Label, Layout, Popup, PopupCloseBehavior, RectAlign, RichText,
-    ScrollArea, TextFormat, TextStyle, Ui,
+    Align, Button, Frame, Key, Label, Layout, Modifiers, Popup, PopupCloseBehavior, RectAlign,
+    RichText, ScrollArea, TextFormat, TextStyle, Ui,
 };
 use egui_material_icons::icons::ICON_TUNE;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -151,12 +151,8 @@ impl Account {
         } else {
             submit_pressed(ui).then_some(Action::Autofill)
         };
-        let label = match self.field {
-            FieldKind::Login => "login:",
-            FieldKind::Password => "password:",
-            FieldKind::Otp => "otp:",
-        };
-        let labels = Labels::new(ui, &[label, "raw:"]);
+        self.show_tabs(ui);
+        let labels = Labels::new(ui, &["login:", "password:", "otp:", "raw:"]);
         let autofill = if origin_moved {
             "Autofill anyway".to_string()
         } else {
@@ -178,6 +174,62 @@ impl Account {
             }
         });
         action
+    }
+
+    fn show_tabs(&mut self, ui: &mut Ui) {
+        let backward = ui.input_mut(|i| {
+            if i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) {
+                Some(true)
+            } else {
+                i.consume_key(Modifiers::CTRL, Key::Tab).then_some(false)
+            }
+        });
+        if let Some(backward) = backward {
+            let current = FIELDS.iter().position(|&field| field == self.field);
+            let next = (1..FIELDS.len())
+                .map(|offset| {
+                    let offset = if backward {
+                        FIELDS.len() - offset
+                    } else {
+                        offset
+                    };
+                    FIELDS[(current.unwrap_or(0) + offset) % FIELDS.len()]
+                })
+                .find(|&field| self.tab_enabled(field));
+            if let Some(next) = next {
+                self.select_tab(next);
+            }
+        }
+        ui.horizontal(|ui| {
+            for field in FIELDS {
+                let text = match field {
+                    FieldKind::Login => "Login",
+                    FieldKind::Password => "Password",
+                    FieldKind::Otp => "OTP",
+                };
+                let tab = ui
+                    .add_enabled(
+                        self.tab_enabled(field),
+                        Button::selectable(self.field == field, text),
+                    )
+                    .on_disabled_hover_text("The account has no otpauth:// line");
+                if tab.clicked() {
+                    self.select_tab(field);
+                }
+            }
+        });
+        ui.separator();
+    }
+
+    fn tab_enabled(&self, field: FieldKind) -> bool {
+        field != FieldKind::Otp || self.otp_uri.is_some()
+    }
+
+    fn select_tab(&mut self, field: FieldKind) {
+        if self.field != field {
+            self.field = field;
+            self.form = None;
+        }
     }
 
     fn show_login(&mut self, ui: &mut Ui, labels: Labels) -> Option<Action> {
