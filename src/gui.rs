@@ -879,7 +879,7 @@ fn field(text: &mut dyn egui::TextBuffer) -> TextEdit<'_> {
 }
 
 fn icon_button(ui: &mut Ui, icon: MaterialIcon, hover: &str) -> Response {
-    let button = Button::new(icon.rich_text().size(ICON_SIZE));
+    let button = Button::new(icon.outlined().rich_text().size(ICON_SIZE));
     ui.add_sized([ICON_BUTTON_SIZE, ICON_BUTTON_SIZE], button)
         .on_hover_text(hover)
 }
@@ -910,12 +910,15 @@ fn reveal_button(ui: &mut Ui, revealed: bool, hover: &str) -> bool {
 }
 
 fn star_button(ui: &mut Ui, starred: bool, hover: &str) -> bool {
-    let color = if starred {
-        ui.visuals().selection.bg_fill
+    let dark_mode = ui.visuals().dark_mode;
+    let (icon, color) = if starred && dark_mode {
+        (ICON_STAR.filled(), Color32::from_rgb(0xe8, 0xb9, 0x31))
+    } else if starred {
+        (ICON_STAR.filled(), Color32::from_rgb(0xb8, 0x86, 0x0b))
     } else {
-        ui.visuals().weak_text_color()
+        (ICON_STAR.outlined(), ui.visuals().weak_text_color())
     };
-    let button = Button::new(ICON_STAR.rich_text().size(ICON_SIZE).color(color));
+    let button = Button::new(icon.rich_text().size(ICON_SIZE).color(color));
     ui.add_sized([ICON_BUTTON_SIZE, ICON_BUTTON_SIZE], button)
         .on_hover_text(hover)
         .clicked()
