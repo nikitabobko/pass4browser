@@ -190,7 +190,7 @@ enum View {
     Decrypting(String),
     Autofill,
     Edit(EditForm),
-    /// The form to return to on Done
+    /// The form to return to if git fails to run
     Commit(EditForm, CommitView),
 }
 
@@ -378,8 +378,7 @@ impl App {
             Action::Open(path) => self.open(path, ctx),
             Action::Back => {
                 self.view = match std::mem::take(&mut self.view) {
-                    View::Edit(_) if self.account.is_some() => View::Autofill,
-                    View::Commit(form, _) => View::Edit(form),
+                    View::Edit(_) | View::Commit(..) if self.account.is_some() => View::Autofill,
                     _ => return self.show_account_list(),
                 }
             }
