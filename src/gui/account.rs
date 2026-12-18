@@ -382,7 +382,10 @@ impl Account {
             let text = alternative_text(ui, login, missing, name);
             let clicked = ui
                 .with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
-                    ui.add_enabled(login.is_some(), Button::new(text))
+                    ui.add_enabled(
+                        login.is_some(),
+                        Button::new(text).min_size(vec2(0.0, ICON_BUTTON_SIZE)),
+                    )
                 })
                 .inner
                 .clicked();
