@@ -1,8 +1,8 @@
 use super::suggester::{Source, SuggesterForm};
 use super::{
-    ACTIONS_GAP, Action, ICON_BUTTON_SIZE, Labels, actions, cancel_button, cancel_pressed,
-    command_pressed, copy_button, field, icon_button, icon_slot, primary_button, reveal_button,
-    star_button, submit_pressed,
+    ACTIONS_GAP, Action, ICON_BUTTON_SIZE, actions, cancel_button, cancel_pressed, command_pressed,
+    copy_button, field, icon_button, icon_slot, primary_button, reveal_button, star_button,
+    submit_pressed,
 };
 use crate::config::Config;
 use crate::login_suggester::SuggesterKind;
@@ -169,16 +169,15 @@ impl Account {
             submit_pressed(ui).then_some(Action::Autofill)
         };
         self.show_tabs(ui);
-        let labels = Labels::new(ui, &["login:", "password:", "otp:"]);
         let autofill = if origin_moved {
             "Autofill anyway".to_string()
         } else {
             format!("Autofill {}", self.field.name())
         };
         action = match self.field {
-            FieldKind::Login => self.show_login(ui, labels, copied),
-            FieldKind::Password => self.show_password(ui, labels, copied),
-            FieldKind::Otp => self.show_otp(ui, labels, copied),
+            FieldKind::Login => self.show_login(ui, copied),
+            FieldKind::Password => self.show_password(ui, copied),
+            FieldKind::Otp => self.show_otp(ui, copied),
         }
         .or(action);
         self.show_raw(ui);
@@ -303,29 +302,22 @@ impl Account {
         }
     }
 
-    fn show_login(
-        &mut self,
-        ui: &mut Ui,
-        labels: Labels,
-        copied: Option<&'static str>,
-    ) -> Option<Action> {
+    fn show_login(&mut self, ui: &mut Ui, copied: Option<&'static str>) -> Option<Action> {
         let mut action = None;
-        labels.row(ui, "login:", |ui| {
+        field_row(ui, |ui| {
             if copy_button(ui, "login", copied, "Copy login") {
                 action = Some(Action::CopySecret("login", self.login.clone()));
             }
             ui.add(field(self.login.expose_secret_mut()).font(TextStyle::Monospace));
         });
-        labels.indented(ui, |ui| {
-            for index in 0..self.rows.len() {
-                action = self.show_row(ui, index).or(action);
-            }
-            action
-        })
+        for index in 0..self.rows.len() {
+            action = self.show_row(ui, index).or(action);
+        }
+        action
     }
 
     fn show_row(&mut self, ui: &mut Ui, index: usize) -> Option<Action> {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        field_row(ui, |ui| {
             let mut action = None;
             let row = &self.rows[index];
             let name = row.source.name();
@@ -394,17 +386,11 @@ impl Account {
             }
             action
         })
-        .inner
     }
 
-    fn show_password(
-        &mut self,
-        ui: &mut Ui,
-        labels: Labels,
-        copied: Option<&'static str>,
-    ) -> Option<Action> {
+    fn show_password(&mut self, ui: &mut Ui, copied: Option<&'static str>) -> Option<Action> {
         let mut action = None;
-        labels.row(ui, "password:", |ui| {
+        field_row(ui, |ui| {
             if reveal_button(ui, self.password_revealed, "Reveal password") {
                 self.password_revealed = !self.password_revealed;
             }
@@ -420,12 +406,7 @@ impl Account {
         action
     }
 
-    fn show_otp(
-        &self,
-        ui: &mut Ui,
-        labels: Labels,
-        copied: Option<&'static str>,
-    ) -> Option<Action> {
+    fn show_otp(&self, ui: &mut Ui, copied: Option<&'static str>) -> Option<Action> {
         let now = now();
         let otp = self.otp(now.as_secs())?;
         if otp.is_ok() {
@@ -433,7 +414,7 @@ impl Account {
                 .request_repaint_after(Duration::from_secs(now.as_secs() + 1) - now);
         }
         let mut action = None;
-        labels.row(ui, "otp:", |ui| match &otp {
+        field_row(ui, |ui| match &otp {
             Ok((code, expires_at)) => {
                 if copy_button(ui, "otp", copied, "Copy OTP code") {
                     action = Some(Action::CopySecret("otp", code.clone()));
@@ -490,6 +471,14 @@ impl Account {
 struct Row {
     source: Source,
     login: Option<Secret>,
+}
+
+fn field_row<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), add_contents)
+            .inner
+    })
+    .inner
 }
 
 fn now() -> Duration {

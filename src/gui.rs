@@ -856,16 +856,6 @@ impl Labels {
         })
         .inner
     }
-
-    /// Lines `add_contents` up with the fields of the rows
-    fn indented<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
-        ui.horizontal(|ui| {
-            ui.add_space(self.width + ui.spacing().item_spacing.x);
-            ui.with_layout(Layout::top_down_justified(Align::LEFT), add_contents)
-                .inner
-        })
-        .inner
-    }
 }
 
 fn actions(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
