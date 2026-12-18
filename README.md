@@ -1,7 +1,6 @@
 # <img src="icon.svg" width="40" align="top"> pass4browser
 
-A minimal browser extension that autofills logins, passwords and TOTP codes from
-[pass](https://www.passwordstore.org/).
+A browser extension for [pass](https://www.passwordstore.org/) password manager.
 
 ## Key features
 
