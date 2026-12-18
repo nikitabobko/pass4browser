@@ -36,6 +36,7 @@ const TITLE: &str = "pass4browser";
 const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
 const POINTER_GAP: f32 = 12.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
+const BACKGROUND_TIMEOUT: Duration = Duration::from_secs(30);
 const ICON_SIZE: f32 = 16.0;
 const ICON_BUTTON_SIZE: f32 = 24.0;
 const ACTIONS_GAP: f32 = 4.0;
@@ -218,8 +219,14 @@ struct App {
     previous_app: Option<PreviousApp>,
     title: String,
     focused_once: bool,
-    /// The size to restore, while the window is collapsed to its title bar
-    expanded_size: Option<Vec2>,
+    collapsed: Option<Collapsed>,
+}
+
+/// The window shows only its title bar
+struct Collapsed {
+    /// The size to restore
+    expanded_size: Vec2,
+    at: Instant,
 }
 
 impl App {
@@ -254,7 +261,7 @@ impl App {
             previous_app: PreviousApp::capture(),
             title: TITLE.to_string(),
             focused_once: false,
-            expanded_size: None,
+            collapsed: None,
         };
         if let Some(e) = config_error {
             app.report(format!("Using the default config: {e}"));
@@ -647,22 +654,32 @@ impl App {
         let focused = ctx.input(|i| i.focused);
         self.focused_once |= focused;
         let collapse = self.focused_once && !focused && self.errors.is_empty();
-        match (collapse, self.expanded_size) {
+        match (collapse, &self.collapsed) {
             (true, None) => {
                 let size = ctx
                     .input(|i| i.viewport().inner_rect)
                     .map_or(WINDOW_SIZE, |rect| rect.size());
-                self.expanded_size = Some(size);
+                self.collapsed = Some(Collapsed {
+                    expanded_size: size,
+                    at: Instant::now(),
+                });
                 ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(size.x, 0.0)));
             }
-            (false, Some(size)) => {
-                self.expanded_size = None;
-                ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+            (false, Some(collapsed)) => {
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(collapsed.expanded_size));
+                self.collapsed = None;
             }
             _ => {}
         }
-        let title = match self.expanded_size {
-            Some(_) => self.collapsed_title(),
+        let title = match &self.collapsed {
+            Some(collapsed) => {
+                let left = BACKGROUND_TIMEOUT.saturating_sub(collapsed.at.elapsed());
+                if left.is_zero() {
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+                ctx.request_repaint_after(Duration::from_nanos(left.subsec_nanos().into()));
+                self.collapsed_title(left.as_secs_f64().ceil() as u64)
+            }
             None => TITLE.to_string(),
         };
         if title != self.title {
@@ -671,12 +688,13 @@ impl App {
         }
     }
 
-    fn collapsed_title(&self) -> String {
+    fn collapsed_title(&self, seconds_left: u64) -> String {
         match (&self.view, &self.account) {
-            (View::Autofill, Some(account)) => {
-                format!("{TITLE} · next: {} · click to expand", account.field.name())
-            }
-            _ => format!("{TITLE} · click to expand"),
+            (View::Autofill, Some(account)) => format!(
+                "{TITLE} · next: {} · closes in {seconds_left}s",
+                account.field.name()
+            ),
+            _ => format!("{TITLE} · closes in {seconds_left}s"),
         }
     }
 
