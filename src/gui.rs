@@ -59,6 +59,7 @@ pub fn run(page: Page) -> Result {
         ..Default::default()
     };
     let ctx = egui::Context::default();
+    ctx.set_embed_viewports(false);
     egui_material_icons::initialize(&ctx);
     ctx.all_styles_mut(square_corners);
     let (events_tx, events) = mpsc::channel();
