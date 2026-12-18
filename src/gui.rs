@@ -520,14 +520,17 @@ impl App {
                 if !std::mem::take(&mut self.pending_fill) {
                     return;
                 }
-                if let FillOutcome::Failed {
-                    error_msg,
-                    page_origin,
-                } = outcome
-                {
-                    self.report(error_msg);
-                    self.moved_origin = page_origin;
-                    return;
+                match outcome {
+                    FillOutcome::Filled => {}
+                    FillOutcome::Failed { error_msg } => return self.report(error_msg),
+                    FillOutcome::OriginChanged { page_origin } => {
+                        self.report(format!(
+                            "The page is now {page_origin}, not {}",
+                            self.fill_origin
+                        ));
+                        self.moved_origin = Some(page_origin);
+                        return;
+                    }
                 }
                 let (View::Autofill, Some(account)) = (&self.view, &mut self.account) else {
                     return;

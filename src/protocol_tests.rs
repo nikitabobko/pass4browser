@@ -28,18 +28,18 @@ fn page_json() -> Value {
 
 #[test]
 fn start() {
-    let input = frame(&json!({ "_msg": "start", "v": 4, "page": page_json() }));
+    let input = frame(&json!({ "_msg": "start", "v": 5, "page": page_json() }));
     assert_eq!(read_start(&mut input.as_slice()).unwrap(), page());
 }
 
 #[test]
 fn start_errors() {
-    let input = frame(&json!({ "_msg": "start", "v": 5, "something": "else" }));
+    let input = frame(&json!({ "_msg": "start", "v": 6, "something": "else" }));
     assert_eq!(
         read_start(&mut input.as_slice()).unwrap_err().to_string(),
-        "unsupported protocol version 5, the host speaks 4"
+        "unsupported protocol version 6, the host speaks 5"
     );
-    let input = frame(&json!({ "_msg": "page", "v": 4, "page": page_json(), "focus": true }));
+    let input = frame(&json!({ "_msg": "page", "v": 5, "page": page_json(), "focus": true }));
     assert!(read_start(&mut input.as_slice()).is_err());
     assert!(read_start(&mut [].as_slice()).is_err());
 }
@@ -54,7 +54,7 @@ fn incoming() {
         &json!({ "_msg": "fill_result", "outcome": "failed", "error_msg": "gone" }),
     ));
     input.extend(frame(&json!({
-        "_msg": "fill_result", "outcome": "failed", "error_msg": "moved", "page_origin": "https://login.live.com"
+        "_msg": "fill_result", "outcome": "origin_changed", "page_origin": "https://login.live.com"
     })));
     let mut input = input.as_slice();
     assert_eq!(
@@ -74,17 +74,15 @@ fn incoming() {
         read::<Incoming>(&mut input).unwrap(),
         Some(Incoming::FillResult {
             outcome: FillOutcome::Failed {
-                error_msg: "gone".into(),
-                page_origin: None
+                error_msg: "gone".into()
             }
         })
     );
     assert_eq!(
         read::<Incoming>(&mut input).unwrap(),
         Some(Incoming::FillResult {
-            outcome: FillOutcome::Failed {
-                error_msg: "moved".into(),
-                page_origin: Some("https://login.live.com".into())
+            outcome: FillOutcome::OriginChanged {
+                page_origin: "https://login.live.com".into()
             }
         })
     );

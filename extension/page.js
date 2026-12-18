@@ -131,7 +131,7 @@ if (!globalThis.pass4browser) {
 
     fill(origin, field, value, targetKinds) {
       if (location.origin !== origin) {
-        return { outcome: 'failed', error_msg: `The page is now ${location.origin}, not ${origin}`, page_origin: location.origin }
+        return { outcome: 'origin_changed', page_origin: location.origin }
       }
       const target = anchorElement()
       if (targetKinds && !target) {

@@ -1,5 +1,5 @@
 const HOST_NAME = 'pass4browser'
-const PROTOCOL_VERSION = 4
+const PROTOCOL_VERSION = 5
 const ALL_URLS = { origins: ['<all_urls>'] }
 const FIELD_ICON_SCRIPT = 'field-icon'
 const FIELD_ICON_MENU = 'field-icon'
