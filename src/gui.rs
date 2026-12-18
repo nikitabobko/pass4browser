@@ -310,8 +310,12 @@ impl App {
         self.save_config();
         if let Some(account) = self.account.take() {
             self.account = Some(
-                Account::new(account.path.clone(), account.plaintext.clone(), &self.config)
-                    .keep_progress(&account),
+                Account::new(
+                    account.path.clone(),
+                    account.plaintext.clone(),
+                    &self.config,
+                )
+                .keep_progress(&account),
             );
         }
     }
