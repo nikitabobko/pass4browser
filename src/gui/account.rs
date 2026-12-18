@@ -169,7 +169,7 @@ impl Account {
             submit_pressed(ui).then_some(Action::Autofill)
         };
         self.show_tabs(ui);
-        let labels = Labels::new(ui, &["login:", "password:", "otp:", "raw:"]);
+        let labels = Labels::new(ui, &["login:", "password:", "otp:"]);
         let autofill = if origin_moved {
             "Autofill anyway".to_string()
         } else {
@@ -181,7 +181,7 @@ impl Account {
             FieldKind::Otp => self.show_otp(ui, labels, copied),
         }
         .or(action);
-        self.show_raw(ui, labels);
+        self.show_raw(ui);
         actions(ui, |ui| {
             if primary_button(ui, &autofill, "Enter").clicked() {
                 action = Some(Action::Autofill);
@@ -447,41 +447,40 @@ impl Account {
         action
     }
 
-    fn show_raw(&mut self, ui: &mut Ui, labels: Labels) {
-        labels.row(ui, "raw:", |ui| {
-            if reveal_button(ui, self.raw_revealed, "Reveal the decrypted file") {
-                self.raw_revealed = !self.raw_revealed;
-            }
-            if !self.raw_revealed {
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.monospace("•".repeat(8))
-                });
-            }
-        });
-        if self.raw_revealed {
-            let frame = Frame::group(ui.style());
-            let spacing = ui.spacing();
-            let below = spacing.interact_size.y
-                + spacing.item_spacing.y
-                + ACTIONS_GAP
-                + frame.total_margin().sum().y;
-            let height = (ui.available_height() - below).max(MIN_RAW_HEIGHT);
-            labels.indented(ui, |ui| {
-                frame.show(ui, |ui| {
-                    ui.set_min_height(height);
-                    let scroll_area = ScrollArea::both().max_height(height).auto_shrink(false);
-                    scroll_area.show(ui, |ui| {
-                        ui.add(
-                            Label::new(
-                                RichText::new(self.plaintext.expose_secret().trim_end())
-                                    .monospace(),
-                            )
-                            .extend(),
-                        );
-                    });
-                });
-            });
+    pub fn show_raw_toggle(&mut self, ui: &mut Ui) {
+        let toggle = Button::new("Show raw").selected(self.raw_revealed);
+        if ui
+            .add(toggle)
+            .on_hover_text("Show the decrypted file")
+            .clicked()
+        {
+            self.raw_revealed = !self.raw_revealed;
         }
+    }
+
+    fn show_raw(&self, ui: &mut Ui) {
+        if !self.raw_revealed {
+            return;
+        }
+        let frame = Frame::group(ui.style());
+        let spacing = ui.spacing();
+        let below = spacing.interact_size.y
+            + spacing.item_spacing.y
+            + ACTIONS_GAP
+            + frame.total_margin().sum().y;
+        let height = (ui.available_height() - below).max(MIN_RAW_HEIGHT);
+        frame.show(ui, |ui| {
+            ui.set_min_height(height);
+            let scroll_area = ScrollArea::both().max_height(height).auto_shrink(false);
+            scroll_area.show(ui, |ui| {
+                ui.add(
+                    Label::new(
+                        RichText::new(self.plaintext.expose_secret().trim_end()).monospace(),
+                    )
+                    .extend(),
+                );
+            });
+        });
     }
 }
 

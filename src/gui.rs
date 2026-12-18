@@ -735,15 +735,22 @@ impl eframe::App for Window<'_> {
         let copied = app.copied(&ctx);
         let action = CentralPanel::default()
             .show(ui, |ui| {
-                let editable = matches!(app.view, View::Autofill);
+                let account = match app.view {
+                    View::Autofill => app.account.as_mut(),
+                    _ => None,
+                };
                 let edit = ui
                     .horizontal(|ui| {
                         ui.set_min_height(ui.spacing().interact_size.y);
                         ui.weak(format!("Autofill into {}", app.page.origin));
-                        editable
-                            && ui
-                                .with_layout(Layout::right_to_left(Align::Center), edit_button)
-                                .inner
+                        account.is_some_and(|account| {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let edit = edit_button(ui);
+                                account.show_raw_toggle(ui);
+                                edit
+                            })
+                            .inner
+                        })
                     })
                     .inner;
                 if !app.notice.is_empty() {
