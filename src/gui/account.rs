@@ -11,14 +11,17 @@ use crate::protocol::{FieldKind, Page};
 use crate::secret::Secret;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    Align, Button, Frame, Key, Label, Layout, Modifiers, Popup, PopupCloseBehavior, RectAlign,
-    RichText, ScrollArea, TextFormat, TextStyle, Ui,
+    Align, Button, Color32, Frame, Key, Label, Layout, Modifiers, Popup, PopupCloseBehavior, Rect,
+    RectAlign, RichText, ScrollArea, Sense, Shape, TextFormat, TextStyle, Ui, Vec2, pos2, vec2,
 };
 use egui_material_icons::icons::ICON_TUNE;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MIN_RAW_HEIGHT: f32 = 80.0;
 const FIELDS: [FieldKind; 3] = [FieldKind::Login, FieldKind::Password, FieldKind::Otp];
+const TAB_PADDING: Vec2 = vec2(12.0, 6.0);
+const TAB_GAP: f32 = 2.0;
+const TAB_INACTIVE_DROP: f32 = 3.0;
 
 pub struct Account {
     pub path: String,
@@ -176,7 +179,7 @@ impl Account {
         action
     }
 
-    fn show_tabs(&mut self, ui: &mut Ui) {
+    fn switch_tabs_by_keyboard(&mut self, ui: &mut Ui) {
         let backward = ui.input_mut(|i| {
             if i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) {
                 Some(true)
@@ -200,25 +203,79 @@ impl Account {
                 self.select_tab(next);
             }
         }
-        ui.horizontal(|ui| {
-            for field in FIELDS {
-                let text = match field {
-                    FieldKind::Login => "Login",
-                    FieldKind::Password => "Password",
-                    FieldKind::Otp => "OTP",
-                };
-                let tab = ui
-                    .add_enabled(
-                        self.tab_enabled(field),
-                        Button::selectable(self.field == field, text),
-                    )
-                    .on_disabled_hover_text("The account has no otpauth:// line");
-                if tab.clicked() {
-                    self.select_tab(field);
-                }
+    }
+
+    fn show_tabs(&mut self, ui: &mut Ui) {
+        self.switch_tabs_by_keyboard(ui);
+        let height = ui.spacing().interact_size.y + TAB_PADDING.y;
+        let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+        let visuals = ui.visuals().clone();
+        let stroke = visuals.widgets.noninteractive.bg_stroke;
+        let font = TextStyle::Button.resolve(ui.style());
+        let mut left = bar.left();
+        let mut selected = None;
+        for field in FIELDS {
+            let text = match field {
+                FieldKind::Login => "Login",
+                FieldKind::Password => "Password",
+                FieldKind::Otp => "OTP",
+            };
+            let galley =
+                ui.painter()
+                    .layout_no_wrap(text.into(), font.clone(), Color32::PLACEHOLDER);
+            let width = galley.size().x + 2.0 * TAB_PADDING.x;
+            let rect = Rect::from_min_size(pos2(left, bar.top()), vec2(width, height));
+            left = rect.right() + TAB_GAP;
+            let enabled = self.tab_enabled(field);
+            let mut tab = ui.interact(rect, ui.scope_id().with(field.name()), Sense::click());
+            if !enabled {
+                tab = tab.on_hover_text("The account has no otpauth:// line");
             }
-        });
-        ui.separator();
+            if enabled && tab.clicked() {
+                self.select_tab(field);
+            }
+            let painter = ui.painter();
+            let color = if self.field == field {
+                selected = Some(rect);
+                visuals.strong_text_color()
+            } else {
+                let fill = if enabled && tab.hovered() {
+                    visuals.widgets.hovered.weak_bg_fill
+                } else {
+                    visuals.faint_bg_color
+                };
+                let background = rect.with_min_y(rect.top() + TAB_INACTIVE_DROP);
+                painter.rect_filled(
+                    background.with_max_y(bar.bottom() - stroke.width),
+                    0.0,
+                    fill,
+                );
+                if enabled {
+                    visuals.weak_text_color()
+                } else {
+                    visuals.weak_text_color().gamma_multiply(0.5)
+                }
+            };
+            let text_pos = rect.center() - galley.size() / 2.0;
+            painter.galley(text_pos, galley, color);
+        }
+        let y = bar.bottom() - stroke.width / 2.0;
+        let outline = match selected {
+            Some(tab) => {
+                let tab = tab.shrink2(vec2(stroke.width / 2.0, 0.0));
+                let top = tab.top() + stroke.width / 2.0;
+                vec![
+                    pos2(bar.left(), y),
+                    pos2(tab.left(), y),
+                    pos2(tab.left(), top),
+                    pos2(tab.right(), top),
+                    pos2(tab.right(), y),
+                    pos2(bar.right(), y),
+                ]
+            }
+            None => vec![pos2(bar.left(), y), pos2(bar.right(), y)],
+        };
+        ui.painter().add(Shape::line(outline, stroke));
     }
 
     fn tab_enabled(&self, field: FieldKind) -> bool {
