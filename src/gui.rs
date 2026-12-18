@@ -109,6 +109,8 @@ fn viewport(title: &str, size: Vec2, icon: Arc<IconData>) -> ViewportBuilder {
         .with_inner_size(size)
         .with_icon(icon)
         .with_window_level(egui::WindowLevel::AlwaysOnTop)
+        .with_minimize_button(false)
+        .with_maximize_button(false)
 }
 
 fn square_corners(style: &mut Style) {
