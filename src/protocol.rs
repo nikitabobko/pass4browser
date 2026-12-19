@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::io::{self, Read, Write};
 
-pub const VERSION: u64 = 6;
+pub const VERSION: u64 = 7;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -63,7 +63,7 @@ pub enum FillOutcome {
     },
     OriginChanged {
         /// The frame's origin when it isn't the `origin` of the fill
-        page_origin: String,
+        new_origin: String,
     },
 }
 

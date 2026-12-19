@@ -26,18 +26,18 @@ fn page_json() -> Value {
 
 #[test]
 fn start() {
-    let input = frame(&json!({ "_msg": "start", "v": 6, "page": page_json() }));
+    let input = frame(&json!({ "_msg": "start", "v": 7, "page": page_json() }));
     assert_eq!(read_start(&mut input.as_slice()).unwrap(), page());
 }
 
 #[test]
 fn start_errors() {
-    let input = frame(&json!({ "_msg": "start", "v": 7, "something": "else" }));
+    let input = frame(&json!({ "_msg": "start", "v": 8, "something": "else" }));
     assert_eq!(
         read_start(&mut input.as_slice()).unwrap_err().to_string(),
-        "unsupported protocol version 7, the host speaks 6"
+        "unsupported protocol version 8, the host speaks 7"
     );
-    let input = frame(&json!({ "_msg": "page", "v": 6, "page": page_json(), "focus": true }));
+    let input = frame(&json!({ "_msg": "page", "v": 7, "page": page_json(), "focus": true }));
     assert!(read_start(&mut input.as_slice()).is_err());
     assert!(read_start(&mut [].as_slice()).is_err());
 }
@@ -52,7 +52,7 @@ fn incoming() {
         &json!({ "_msg": "fill_result", "outcome": "failed", "error_msg": "gone" }),
     ));
     input.extend(frame(&json!({
-        "_msg": "fill_result", "outcome": "origin_changed", "page_origin": "https://login.live.com"
+        "_msg": "fill_result", "outcome": "origin_changed", "new_origin": "https://login.live.com"
     })));
     let mut input = input.as_slice();
     assert_eq!(
@@ -80,7 +80,7 @@ fn incoming() {
         read::<Incoming>(&mut input).unwrap(),
         Some(Incoming::FillResult {
             outcome: FillOutcome::OriginChanged {
-                page_origin: "https://login.live.com".into()
+                new_origin: "https://login.live.com".into()
             }
         })
     );

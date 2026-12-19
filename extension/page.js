@@ -209,7 +209,7 @@ if (!globalThis.pass4browser) {
         return { outcome: 'failed', error_msg: "Pages without an origin can't be filled" }
       }
       if (location.origin !== origin) {
-        return { outcome: 'origin_changed', page_origin: location.origin }
+        return { outcome: 'origin_changed', new_origin: location.origin }
       }
       const target = anchorElement()
       const input = findFields(target?.form ?? document)[field] ?? findFields(document)[field]

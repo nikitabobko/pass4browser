@@ -546,12 +546,12 @@ impl App {
                 match outcome {
                     FillOutcome::Filled => {}
                     FillOutcome::Failed { error_msg } => return self.report(error_msg),
-                    FillOutcome::OriginChanged { page_origin } => {
+                    FillOutcome::OriginChanged { new_origin } => {
                         self.report(format!(
-                            "The page is now {page_origin}, not {}",
+                            "The page is now {new_origin}, not {}",
                             self.fill_origin
                         ));
-                        self.moved_origin = Some(page_origin);
+                        self.moved_origin = Some(new_origin);
                         return;
                     }
                 }

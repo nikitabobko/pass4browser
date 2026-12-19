@@ -1,5 +1,5 @@
 const HOST_NAME = 'pass4browser'
-const PROTOCOL_VERSION = 6
+const PROTOCOL_VERSION = 7
 const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] }
 const FILL_MENU = 'fill'
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
