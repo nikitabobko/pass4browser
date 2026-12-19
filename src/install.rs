@@ -61,25 +61,32 @@ fn allowed_extension(browser: &str) -> (&'static str, &'static str) {
 
 fn user_manifest_dirs(
     subcommand: &str,
-    target: Option<&str>,
+    targets: &[String],
 ) -> Result<Vec<(&'static str, PathBuf)>> {
-    let target = target
-        .filter(|target| *target == "all" || manifest_dirs().any(|(browser, _)| browser == *target))
-        .ok_or_else(|| {
-            format!("usage: pass4browser {subcommand} (all|firefox|chrome|chrome-canary|chromium)")
-        })?;
+    let known =
+        |target: &String| target == "all" || manifest_dirs().any(|(browser, _)| browser == target);
+    if targets.is_empty() || !targets.iter().all(known) {
+        return Err(format!(
+            "usage: pass4browser {subcommand} (all|firefox|chrome|chrome-canary|chromium)..."
+        )
+        .into());
+    }
     let home = home_dir()?;
     Ok(manifest_dirs()
-        .filter(|(browser, _)| target == "all" || *browser == target)
+        .filter(|(browser, _)| {
+            targets
+                .iter()
+                .any(|target| target == "all" || target == browser)
+        })
         .filter_map(|(browser, dir)| Some((browser, home.join(dir.strip_prefix("~/")?))))
         .collect())
 }
 
-pub fn install(target: Option<&str>) -> Result {
-    let dirs = user_manifest_dirs("install", target)?;
+pub fn install(targets: &[String]) -> Result {
+    let dirs = user_manifest_dirs("install", targets)?;
     let binary = env::current_exe()?;
     eprintln!(
-        "Registerring this binary ('{}') at the following manifests:",
+        "Registerring this binary ('{}') in the following manifests:",
         binary.to_string_lossy()
     );
     for (browser, dir) in dirs {
@@ -99,9 +106,9 @@ pub fn install(target: Option<&str>) -> Result {
     Ok(())
 }
 
-pub fn uninstall(target: Option<&str>) -> Result {
+pub fn uninstall(targets: &[String]) -> Result {
     let mut removed = false;
-    for (_, dir) in user_manifest_dirs("uninstall", target)? {
+    for (_, dir) in user_manifest_dirs("uninstall", targets)? {
         let file = dir.join(MANIFEST_FILE);
         match fs::remove_file(&file) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
