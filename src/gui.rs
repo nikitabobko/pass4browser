@@ -10,7 +10,7 @@ use crate::login_suggester::{LoginSuggester, SuggesterKind};
 use crate::previous_app::PreviousApp;
 use crate::protocol::{self, FieldKind, FillOutcome, Incoming, Outgoing, Page};
 use crate::secret::Secret;
-use crate::{Result, clipboard, mouse_pointer, passive_window, password_store};
+use crate::{Result, clipboard, display_server, mouse_pointer, passive_window, password_store};
 use account::Account;
 use account_list::{AccountList, PathSetting, Paths};
 use commit::CommitView;
@@ -286,6 +286,7 @@ struct App {
     pending_fill: bool,
     copied: Option<(&'static str, Instant)>,
     placed: bool,
+    display_server: String,
     /// The app that was in front when the window opened, usually the browser
     previous_app: Option<PreviousApp>,
     /// `None` while only the indicator is shown
@@ -341,6 +342,7 @@ impl App {
             pending_fill: false,
             copied: None,
             placed: false,
+            display_server: String::new(),
             previous_app: PreviousApp::capture(),
             window: Some(OpenWindow::default()),
             position: None,
@@ -882,7 +884,10 @@ impl App {
                 }
                 ui.add_space(4.0);
                 match &mut self.view {
-                    View::AccountList => self.account_list.show(ui, &self.paths, copied),
+                    View::AccountList => {
+                        self.account_list
+                            .show(ui, &self.paths, &self.display_server, copied)
+                    }
                     View::Decrypting(path) => decrypting(ui, path),
                     View::Autofill => self
                         .account
@@ -1077,6 +1082,7 @@ impl eframe::App for Window<'_> {
         if !app.placed {
             app.placed = true;
             passive_window::make_passive(frame);
+            app.display_server = display_server::detect(frame);
             app.place_indicator(&ctx);
         }
         let indicator_focused = ctx.input(|i| i.focused);

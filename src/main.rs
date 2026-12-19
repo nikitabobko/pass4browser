@@ -1,5 +1,6 @@
 mod clipboard;
 mod config;
+mod display_server;
 mod generate_password;
 mod gui;
 mod install;

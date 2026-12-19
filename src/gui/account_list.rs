@@ -1,4 +1,4 @@
-use super::{Action, Labels, copy_button, field, icon_button, submit_pressed};
+use super::{Action, Labels, copy_button, field, icon_button, icon_slot, submit_pressed};
 use crate::config::{self, Config};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{
@@ -81,6 +81,7 @@ impl AccountList {
         &mut self,
         ui: &mut Ui,
         paths: &Paths,
+        display_server: &str,
         copied: Option<&'static str>,
     ) -> Option<Action> {
         let mut action = None;
@@ -119,7 +120,7 @@ impl AccountList {
         }
 
         let footer_action = footer_panel(ui, "account-list-footer", |ui| {
-            footer(ui, &mut self.editing, paths, copied)
+            footer(ui, &mut self.editing, paths, display_server, copied)
         });
 
         let search = ui.add(
@@ -192,11 +193,20 @@ fn footer(
     ui: &mut Ui,
     editing: &mut Option<PathEdit>,
     paths: &Paths,
+    display_server: &str,
     copied: Option<&'static str>,
 ) -> Option<Action> {
     let mut action = None;
     ui.label(RichText::new(SELECTION_HINT).small().weak());
-    let labels = Labels::new(ui, &["Config path:", "gpg path:", "pass store:"]);
+    let labels = Labels::new(
+        ui,
+        &[
+            "Config path:",
+            "gpg path:",
+            "pass store:",
+            "Display server:",
+        ],
+    );
     labels.row(ui, "Config path:", |ui| {
         if copy_button(ui, "config-path", copied, "Copy config path") {
             action = Some(Action::CopyNonSecret("config-path", paths.config.clone()));
@@ -222,6 +232,11 @@ fn footer(
         &display(&paths.store),
         "Edit pass store path",
     );
+    labels.row(ui, "Display server:", |ui| {
+        icon_slot(ui);
+        ui.add(field(&mut &*display_server))
+            .on_hover_text(display_server);
+    });
     action.or(gpg).or(store)
 }
 
