@@ -173,8 +173,11 @@ function startOrFocus(tabId, frameId, page, targetKinds = null) {
   const session = existing ?? connect(tabId)
   if (existing && existing.frameId !== frameId) unwatch(tabId, existing.frameId)
   Object.assign(session, { frameId, targetKinds })
-  const message = existing ? { _msg: 'page', focus: true } : { _msg: 'start', v: PROTOCOL_VERSION }
-  session.port.postMessage({ ...message, page: forHost(session, page) })
+  if (existing) {
+    postPage(session, page, true)
+  } else {
+    session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page: forHost(session, page) })
+  }
   watch(tabId, frameId).catch(() => {})
 }
 
