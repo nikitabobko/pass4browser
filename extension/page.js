@@ -41,10 +41,10 @@ if (!globalThis.pass4browser) {
     const password = inputs.find(isPasswordType)
     const otp = inputs.find(input =>
       !isPasswordType(input) && /one-time-code|otp|2fa|mfa|one.?time|verification|auth.?code/i.test(hint(input)))
-    const textInputs = inputs.filter(input => isLoginType(input) && input !== otp)
+    const isLoginCandidate = input => isLoginType(input) && input !== otp
     const login = password
-      ? inputs.slice(0, inputs.indexOf(password)).findLast(input => textInputs.includes(input))
-      : textInputs.find(input => /user|login|email|account/i.test(hint(input)))
+      ? inputs.slice(0, inputs.indexOf(password)).findLast(isLoginCandidate)
+      : inputs.find(input => isLoginCandidate(input) && /user|login|email|account/i.test(hint(input)))
     return { login, password, otp }
   }
 
