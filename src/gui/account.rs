@@ -363,15 +363,11 @@ impl Account {
                 Source::Suggester(_) => "not found",
                 Source::Fallback(_) => "not set",
             };
-            let login = row
-                .login
-                .as_ref()
-                .map(|login| login.expose_secret().as_str());
-            let text = alternative_text(ui, login, missing, name);
+            let text = alternative_text(ui, row.login.as_ref(), missing, name);
             let clicked = ui
                 .with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
                     ui.add_enabled(
-                        login.is_some(),
+                        row.login.is_some(),
                         Button::new(text).min_size(vec2(0.0, ICON_BUTTON_SIZE)),
                     )
                 })
@@ -501,7 +497,7 @@ fn countdown(ui: &mut Ui, remaining: u64) {
         .galley(rect.center() - galley.size() / 2.0, galley, color);
 }
 
-fn alternative_text(ui: &Ui, login: Option<&str>, missing: &str, source: &str) -> LayoutJob {
+fn alternative_text(ui: &Ui, login: Option<&Secret>, missing: &str, source: &str) -> LayoutJob {
     let weak = TextFormat::simple(
         TextStyle::Button.resolve(ui.style()),
         ui.visuals().weak_text_color(),
@@ -509,7 +505,7 @@ fn alternative_text(ui: &Ui, login: Option<&str>, missing: &str, source: &str) -
     let mut job = LayoutJob::default();
     match login {
         Some(login) => job.append(
-            login,
+            login.expose_secret(),
             0.0,
             TextFormat::simple(
                 TextStyle::Monospace.resolve(ui.style()),
