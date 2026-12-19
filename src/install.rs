@@ -3,7 +3,7 @@ use crate::config::home_dir;
 use serde_json::json;
 use std::{env, fs};
 
-// Must match `key` and `browser_specific_settings.gecko.id` in extension/manifest.json
+// Must match `key` in extension/manifest.chrome.json and `browser_specific_settings.gecko.id` in extension/manifest.firefox.json
 const CHROME_ORIGIN: &str = "chrome-extension://abpnaidobknlnmmlgkalnmdgombpgedl/";
 const FIREFOX_EXTENSION_ID: &str = "pass4browser@bobko";
 
