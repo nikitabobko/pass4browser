@@ -117,9 +117,11 @@ async function detect(tabId) {
     results = await detectIn({ tabId, allFrames: true }).catch(() => undefined)
   }
   results ??= await detectIn({ tabId })
+  const topOrigin = results.find(({ frameId }) => frameId === 0)?.result?.origin
   const rank = ({ frameId, result }) => {
     const kind = FRAME_PRIORITY.findIndex(kind => result.fields.includes(kind))
-    return (kind < 0 ? FRAME_PRIORITY.length : kind) * 2 + (frameId === 0 ? 0 : 1)
+    const group = kind < 0 ? 2 : result.origin === topOrigin ? 0 : 1
+    return (group * FRAME_PRIORITY.length + Math.max(kind, 0)) * 2 + (frameId === 0 ? 0 : 1)
   }
   return results.filter(({ result }) => result).reduce((best, result) => rank(result) < rank(best) ? result : best)
 }
