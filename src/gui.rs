@@ -1,10 +1,11 @@
-mod account;
-mod account_list;
+mod autofill;
 mod commit;
 mod edit;
 mod error_window;
 mod event;
 mod indicator;
+mod paths;
+mod search;
 mod style;
 mod suggester;
 mod widgets;
@@ -16,8 +17,7 @@ use crate::previous_app::PreviousApp;
 use crate::protocol::{self, FillOutcome, Incoming, Outgoing, Page};
 use crate::secret::Secret;
 use crate::{Result, clipboard, display_server, passive_window, password_store};
-use account::Account;
-use account_list::{AccountList, PathSetting, Paths};
+use autofill::AutofillView;
 use commit::CommitView;
 use edit::EditForm;
 use eframe::egui::{
@@ -25,6 +25,8 @@ use eframe::egui::{
 };
 use error_window::ErrorWindow;
 use event::{Event, spawn_stdin_reader};
+use paths::{PathSetting, Paths};
+use search::SearchView;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -172,7 +174,7 @@ pub enum Action {
 #[derive(Default)]
 enum View {
     #[default]
-    AccountList,
+    Search,
     Decrypting(String),
     Autofill,
     Edit(EditForm),
@@ -190,9 +192,9 @@ struct App {
     paths: Paths,
     events_tx: Sender<Event>,
     events: Receiver<Event>,
-    account_list: AccountList,
+    search: SearchView,
     /// The decrypted entry, `None` before one is opened and when adding an account
-    account: Option<Account>,
+    account: Option<AutofillView>,
     view: View,
     errors: Vec<String>,
     window_viewport: ViewportBuilder,
@@ -239,9 +241,9 @@ impl App {
             config,
             events_tx,
             events,
-            account_list: AccountList::default(),
+            search: SearchView::default(),
             account: None,
-            view: View::AccountList,
+            view: View::Search,
             errors: Vec::new(),
             window_viewport,
             error_viewport,
@@ -302,10 +304,10 @@ impl App {
         match listed {
             Ok(list) => {
                 let domain = password_store::domain(&list, &self.page.hostname);
-                self.account_list.reset(list, domain);
+                self.search.reset(list, domain);
             }
             Err(e) => {
-                self.account_list.reset(Vec::new(), String::new());
+                self.search.reset(Vec::new(), String::new());
                 self.report(e);
             }
         }
@@ -322,7 +324,7 @@ impl App {
         self.save_config();
         if let Some(account) = self.account.take() {
             self.account = Some(
-                Account::new(
+                AutofillView::new(
                     account.path.clone(),
                     account.plaintext.clone(),
                     &self.config,
@@ -334,8 +336,8 @@ impl App {
 
     fn show_account_list(&mut self) {
         self.account = None;
-        self.view = View::AccountList;
-        self.account_list.focus_search();
+        self.view = View::Search;
+        self.search.focus_search();
     }
 
     fn gpg_and_store(&mut self) -> Option<(PathBuf, PathBuf)> {
@@ -441,7 +443,7 @@ impl App {
                 self.fill_origin = self.page.origin.clone();
                 self.moved_origin = None;
                 self.account = None;
-                let domain = self.account_list.domain().to_string();
+                let domain = self.search.domain().to_string();
                 self.view = View::Edit(EditForm::new(None, domain, Secret::default()));
             }
             Action::SaveEdit => self.save_edit(ctx),

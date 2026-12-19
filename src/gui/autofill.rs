@@ -24,7 +24,7 @@ const TAB_PADDING: Vec2 = vec2(12.0, 6.0);
 const TAB_GAP: f32 = 2.0;
 const TAB_INACTIVE_DROP: f32 = 3.0;
 
-pub struct Account {
+pub struct AutofillView {
     pub path: String,
     pub plaintext: Secret,
     pub login: Secret,
@@ -41,8 +41,8 @@ pub struct Account {
     raw_revealed: bool,
 }
 
-impl Account {
-    pub fn new(path: String, plaintext: Secret, config: &Config) -> Account {
+impl AutofillView {
+    pub fn new(path: String, plaintext: Secret, config: &Config) -> AutofillView {
         let lines = plaintext
             .as_ref()
             .map(|plaintext| plaintext.lines().collect::<Vec<_>>());
@@ -69,7 +69,7 @@ impl Account {
         };
         let login = default_login.or_else(|| fallback.login.clone());
         rows.push(fallback);
-        Account {
+        AutofillView {
             login: login.unwrap_or_default(),
             password: lines
                 .as_ref()
@@ -94,7 +94,7 @@ impl Account {
         }
     }
 
-    pub fn with_first_field(mut self, page: &Page) -> Account {
+    pub fn with_first_field(mut self, page: &Page) -> AutofillView {
         self.field = FIELDS
             .into_iter()
             .filter(|field| page.fields.contains(field))
@@ -104,7 +104,7 @@ impl Account {
         self
     }
 
-    pub fn keep_progress(mut self, previous: &Account) -> Account {
+    pub fn keep_progress(mut self, previous: &AutofillView) -> AutofillView {
         self.field = previous.field;
         self.filled = previous.filled.clone();
         self

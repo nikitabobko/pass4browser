@@ -101,7 +101,7 @@ impl App {
             keep_on_top(&ctx);
             ctx.send_viewport_cmd(ViewportCommand::Focus);
         }
-        let escape_closes = matches!(self.view, View::AccountList) && !ctx.any_popup_open();
+        let escape_closes = matches!(self.view, View::Search) && !ctx.any_popup_open();
         if ctx.input_mut(|i| {
             (escape_closes && i.key_pressed(Key::Escape))
                 || i.consume_key(Modifiers::COMMAND, Key::W)
@@ -135,10 +135,9 @@ impl App {
                 }
                 ui.add_space(4.0);
                 match &mut self.view {
-                    View::AccountList => {
-                        self.account_list
-                            .show(ui, &self.paths, &self.display_server, copied)
-                    }
+                    View::Search => self
+                        .search
+                        .show(ui, &self.paths, &self.display_server, copied),
                     View::Decrypting(path) => decrypting(ui, path),
                     View::Autofill => self
                         .account
@@ -198,7 +197,7 @@ impl App {
 
     pub fn hideable(&self) -> bool {
         let hideable_view = match self.view {
-            View::AccountList | View::Autofill => true,
+            View::Search | View::Autofill => true,
             View::Decrypting(_) | View::Edit(_) | View::Commit(..) => false,
         };
         hideable_view && self.errors.is_empty()

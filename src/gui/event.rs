@@ -1,4 +1,4 @@
-use super::account::Account;
+use super::autofill::AutofillView;
 use super::commit::CommitView;
 use super::{App, View, close_session};
 use crate::protocol::{self, FieldKind, FillOutcome, Incoming, Page};
@@ -50,7 +50,7 @@ impl App {
     fn set_page(&mut self, page: Page) {
         let rerank = page.hostname != self.page.hostname;
         self.page = page;
-        if rerank && matches!(self.view, View::AccountList) {
+        if rerank && matches!(self.view, View::Search) {
             self.load_entries();
         }
     }
@@ -109,7 +109,7 @@ impl App {
                 }
                 match result {
                     Ok(plaintext) => {
-                        let account = Account::new(path, plaintext, &self.config);
+                        let account = AutofillView::new(path, plaintext, &self.config);
                         if let Some(e) = account.otp_error() {
                             self.report(e);
                         }
@@ -132,7 +132,7 @@ impl App {
                 };
                 match result {
                     Ok(committing) => {
-                        let account = Account::new(path.clone(), content, &self.config);
+                        let account = AutofillView::new(path.clone(), content, &self.config);
                         let account = match &self.account {
                             Some(edited) => account.keep_progress(edited),
                             None => account.with_first_field(&self.page),
