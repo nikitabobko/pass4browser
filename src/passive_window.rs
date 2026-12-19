@@ -1,7 +1,6 @@
 #[cfg(target_os = "linux")]
 pub fn make_passive(window: &impl winit::raw_window_handle::HasWindowHandle) {
     use winit::raw_window_handle::RawWindowHandle;
-    use x11rb::connection::Connection;
 
     let window = match window.window_handle().map(|handle| handle.as_raw()) {
         Ok(RawWindowHandle::Xlib(handle)) => handle.window as u32,
@@ -12,7 +11,6 @@ pub fn make_passive(window: &impl winit::raw_window_handle::HasWindowHandle) {
         return;
     };
     let _ = set_properties(&connection, window);
-    let _ = connection.flush();
 }
 
 #[cfg(target_os = "linux")]
@@ -28,7 +26,7 @@ fn set_properties(
         input: Some(false),
         ..WmHints::new()
     };
-    hints.set(connection, window)?.ignore_error();
+    hints.set(connection, window)?.check()?;
     let atom = |name: &[u8]| -> Result<u32, x11rb::errors::ReplyError> {
         Ok(connection.intern_atom(false, name)?.reply()?.atom)
     };
@@ -46,7 +44,9 @@ fn set_properties(
             AtomEnum::ATOM,
             &state,
         )?
-        .ignore_error();
+        // Waiting for the reply also makes sure the request reaches the X server before the
+        // connection is dropped: with only a flush, the property was sometimes never set
+        .check()?;
     Ok(())
 }
 
