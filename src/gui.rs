@@ -1076,7 +1076,7 @@ impl eframe::App for Window<'_> {
         let ctx = ui.ctx().clone();
         if !app.placed {
             app.placed = true;
-            passive_window::refuse_focus(frame);
+            passive_window::make_passive(frame);
             app.place_indicator(&ctx);
         }
         let indicator_focused = ctx.input(|i| i.focused);
