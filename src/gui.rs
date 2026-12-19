@@ -1,5 +1,6 @@
 mod autofill;
 mod commit;
+mod display_server;
 mod edit;
 mod error_window;
 mod event;
@@ -16,7 +17,7 @@ use crate::config::Config;
 use crate::login_suggester::{LoginSuggester, SuggesterKind};
 use crate::protocol::{self, FillOutcome, Incoming, Outgoing, Page};
 use crate::secret::Secret;
-use crate::{Result, clipboard, display_server, password_store};
+use crate::{Result, clipboard, password_store};
 use autofill::AutofillView;
 use commit::CommitView;
 use edit::EditForm;
