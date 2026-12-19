@@ -130,6 +130,10 @@ if (!globalThis.pass4browser) {
     },
 
     fill(origin, field, value, targetKinds) {
+      // Sandboxed frames, data: and file: URLs all have the origin 'null', so it can't tell them apart
+      if (origin === 'null') {
+        return { outcome: 'failed', error_msg: "Pages without an origin can't be filled" }
+      }
       if (location.origin !== origin) {
         return { outcome: 'origin_changed', page_origin: location.origin }
       }
