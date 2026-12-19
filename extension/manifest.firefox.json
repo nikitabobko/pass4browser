@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "pass4browser",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Autofill logins, passwords and OTP codes from pass",
   "browser_specific_settings": {
     "gecko": {
