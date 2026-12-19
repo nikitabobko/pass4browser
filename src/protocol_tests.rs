@@ -13,7 +13,6 @@ fn page() -> Page {
         origin: "https://accounts.example.org".into(),
         hostname: "accounts.example.org".into(),
         fields: vec![FieldKind::Login, FieldKind::Password],
-        anchor: None,
     }
 }
 
@@ -22,24 +21,23 @@ fn page_json() -> Value {
         "origin": "https://accounts.example.org",
         "hostname": "accounts.example.org",
         "fields": ["login", "password"],
-        "anchor": null,
     })
 }
 
 #[test]
 fn start() {
-    let input = frame(&json!({ "_msg": "start", "v": 5, "page": page_json() }));
+    let input = frame(&json!({ "_msg": "start", "v": 6, "page": page_json() }));
     assert_eq!(read_start(&mut input.as_slice()).unwrap(), page());
 }
 
 #[test]
 fn start_errors() {
-    let input = frame(&json!({ "_msg": "start", "v": 6, "something": "else" }));
+    let input = frame(&json!({ "_msg": "start", "v": 7, "something": "else" }));
     assert_eq!(
         read_start(&mut input.as_slice()).unwrap_err().to_string(),
-        "unsupported protocol version 6, the host speaks 5"
+        "unsupported protocol version 7, the host speaks 6"
     );
-    let input = frame(&json!({ "_msg": "page", "v": 5, "page": page_json(), "focus": true }));
+    let input = frame(&json!({ "_msg": "page", "v": 6, "page": page_json(), "focus": true }));
     assert!(read_start(&mut input.as_slice()).is_err());
     assert!(read_start(&mut [].as_slice()).is_err());
 }

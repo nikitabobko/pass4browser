@@ -1,5 +1,5 @@
 const HOST_NAME = 'pass4browser'
-const PROTOCOL_VERSION = 5
+const PROTOCOL_VERSION = 6
 const ALL_URLS = { origins: ['<all_urls>'] }
 const FIELD_ICON_SCRIPT = 'field-icon'
 const FIELD_ICON_FILES = ['page.js', 'field-icon.js']
@@ -72,7 +72,7 @@ async function open(tab) {
   } catch {
     // Pages that extensions can't script, like the browser's own pages, still get the window for copying
     const url = tab.url ? new URL(tab.url) : undefined
-    startOrFocus(tab.id, 0, { origin: url?.origin ?? 'null', hostname: url?.hostname ?? '', fields: [], anchor: null })
+    startOrFocus(tab.id, 0, { origin: url?.origin ?? 'null', hostname: url?.hostname ?? '', fields: [] })
   }
 }
 

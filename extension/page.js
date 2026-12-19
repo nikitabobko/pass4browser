@@ -99,14 +99,11 @@ if (!globalThis.pass4browser) {
   }
 
   const page = () => {
-    const element = anchorElement()
-    const fields = findFields(element?.form ?? document)
-    const kinds = Object.keys(fields).filter(kind => fields[kind])
+    const fields = findFields(anchorElement()?.form ?? document)
     return {
       origin: location.origin,
       hostname: location.hostname,
-      fields: kinds,
-      anchor: kinds.find(kind => kind !== 'password' && fields[kind] === element) ?? null,
+      fields: Object.keys(fields).filter(kind => fields[kind]),
     }
   }
 

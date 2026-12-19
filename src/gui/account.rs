@@ -94,13 +94,9 @@ impl Account {
     }
 
     pub fn with_first_field(mut self, page: &Page) -> Account {
-        let on_page = FIELDS
+        self.field = FIELDS
             .into_iter()
-            .filter(|field| page.fields.contains(field));
-        self.field = page
-            .anchor
-            .into_iter()
-            .chain(on_page)
+            .filter(|field| page.fields.contains(field))
             .chain(FIELDS)
             .find(|&field| self.has(field))
             .unwrap_or(FieldKind::Login);

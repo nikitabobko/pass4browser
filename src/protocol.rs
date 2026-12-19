@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::io::{self, Read, Write};
 
-pub const VERSION: u64 = 5;
+pub const VERSION: u64 = 6;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -35,7 +35,6 @@ pub struct Page {
     /// parsed it
     pub hostname: String,
     pub fields: Vec<FieldKind>,
-    pub anchor: Option<FieldKind>,
 }
 
 #[derive(Deserialize, PartialEq, Debug)]
