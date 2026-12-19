@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "pass4browser",
   "version": "0.0.0",
-  "description": "Autofill logins, passwords and OTP codes from pass",
+  "description": "Autofill logins, passwords and OTP codes from pass unix password manager",
   "browser_specific_settings": {
     "gecko": {
       "id": "pass4browser@nbobko.com",
