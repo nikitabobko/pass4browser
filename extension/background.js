@@ -2,6 +2,7 @@ const HOST_NAME = 'pass4browser'
 const PROTOCOL_VERSION = 5
 const ALL_URLS = { origins: ['<all_urls>'] }
 const FIELD_ICON_SCRIPT = 'field-icon'
+const FIELD_ICON_FILES = ['page.js', 'field-icon.js']
 const FIELD_ICON_MENU = 'field-icon'
 const FILL_MENU = 'fill'
 const FILL_SUBMENUS = [
@@ -19,7 +20,9 @@ let fieldIconSync = Promise.resolve()
 
 chrome.runtime.onInstalled.addListener(setUp)
 chrome.runtime.onStartup.addListener(setUp)
-chrome.permissions.onAdded.addListener(syncFieldIcon)
+chrome.permissions.onAdded.addListener(async () => {
+  if (await syncFieldIcon()) await showFieldIconInOpenTabs()
+})
 chrome.permissions.onRemoved.addListener(syncFieldIcon)
 
 async function setUp() {
@@ -49,13 +52,21 @@ async function applyFieldIconPermission() {
   if (granted && !registered.length) {
     await chrome.scripting.registerContentScripts([{
       id: FIELD_ICON_SCRIPT,
-      js: ['page.js', 'field-icon.js'],
+      js: FIELD_ICON_FILES,
       matches: ['<all_urls>'],
       allFrames: true,
     }])
   } else if (!granted && registered.length) {
     await chrome.scripting.unregisterContentScripts({ ids: [FIELD_ICON_SCRIPT] })
   }
+  return granted
+}
+
+async function showFieldIconInOpenTabs() {
+  const tabs = await chrome.tabs.query({})
+  await Promise.all(tabs.map(({ id }) => chrome.scripting
+    .executeScript({ target: { tabId: id, allFrames: true }, files: FIELD_ICON_FILES })
+    .catch(() => {})))
 }
 
 chrome.action.onClicked.addListener(async tab => {
