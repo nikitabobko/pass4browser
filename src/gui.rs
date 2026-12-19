@@ -5,6 +5,7 @@ mod error_window;
 mod event;
 mod indicator;
 mod paths;
+mod previous_app;
 mod search;
 mod style;
 mod suggester;
@@ -13,7 +14,6 @@ mod window;
 
 use crate::config::Config;
 use crate::login_suggester::{LoginSuggester, SuggesterKind};
-use crate::previous_app::PreviousApp;
 use crate::protocol::{self, FillOutcome, Incoming, Outgoing, Page};
 use crate::secret::Secret;
 use crate::{Result, clipboard, display_server, password_store};
@@ -26,6 +26,7 @@ use eframe::egui::{
 use error_window::ErrorWindow;
 use event::{Event, spawn_stdin_reader};
 use paths::{PathSetting, Paths};
+use previous_app::PreviousApp;
 use search::SearchView;
 use std::io;
 use std::path::PathBuf;
