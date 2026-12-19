@@ -22,7 +22,7 @@ for browser in chrome firefox; do
     cp -R extension/. "$out"
     rm "$out"/manifest.*.json
 
-    sed "s/\"version\": \"0.0.0\",/\"version\": \"${build_version}\",/" ./extension/manifest.$browser.json > "$out/manifest.json"
+    sed -e "s/\"version\": \"0.0.0\",/\"version\": \"${build_version}\",/" -e "/^  \"key\": /d" ./extension/manifest.$browser.json > "$out/manifest.json"
 
     cd "$out"
     zip -r pass4browser.zip ./* > /dev/null
