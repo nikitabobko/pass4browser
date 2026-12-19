@@ -1,22 +1,12 @@
 const HOST_NAME = 'pass4browser'
 const PROTOCOL_VERSION = 6
-const ALL_URLS = { origins: ['<all_urls>'] }
-const FIELD_ICON_SCRIPT = 'field-icon'
-const FIELD_ICON_FILES = ['page.js', 'field-icon.js']
-const FIELD_ICON_MENU = 'field-icon'
 const FILL_MENU = 'fill'
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
-const FRAME_PRIORITY = ['password', 'otp', 'login']
 
 const sessions = new Map()
-let fieldIconSync = Promise.resolve()
 
 chrome.runtime.onInstalled.addListener(setUp)
 chrome.runtime.onStartup.addListener(setUp)
-chrome.permissions.onAdded.addListener(async () => {
-  if (await syncFieldIcon()) await showFieldIconInOpenTabs()
-})
-chrome.permissions.onRemoved.addListener(syncFieldIcon)
 
 async function setUp() {
   await chrome.contextMenus.removeAll()
@@ -25,78 +15,25 @@ async function setUp() {
     title: 'Fill from pass4browser',
     contexts: ['page', 'frame', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
   })
-  chrome.contextMenus.create({
-    id: FIELD_ICON_MENU,
-    title: 'Show icon in login fields (requires additional permission)',
-    type: 'checkbox',
-    contexts: ['action'],
-  })
-  await syncFieldIcon()
-}
-
-function syncFieldIcon() {
-  fieldIconSync = fieldIconSync.catch(() => {}).then(applyFieldIconPermission)
-  return fieldIconSync
-}
-
-async function applyFieldIconPermission() {
-  const granted = await chrome.permissions.contains(ALL_URLS)
-  chrome.contextMenus.update(FIELD_ICON_MENU, { checked: granted })
-  const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [FIELD_ICON_SCRIPT] })
-  if (granted && !registered.length) {
-    await chrome.scripting.registerContentScripts([{
-      id: FIELD_ICON_SCRIPT,
-      js: FIELD_ICON_FILES,
-      matches: ['<all_urls>'],
-      allFrames: true,
-    }])
-  } else if (!granted && registered.length) {
-    await chrome.scripting.unregisterContentScripts({ ids: [FIELD_ICON_SCRIPT] })
-  }
-  return granted
-}
-
-async function showFieldIconInOpenTabs() {
-  const tabs = await chrome.tabs.query({})
-  await Promise.all(tabs.map(({ id }) => chrome.scripting
-    .executeScript({ target: { tabId: id, allFrames: true }, files: FIELD_ICON_FILES })
-    .catch(() => {})))
 }
 
 chrome.action.onClicked.addListener(open)
+chrome.contextMenus.onClicked.addListener((info, tab) => open(tab))
 
 async function open(tab) {
   try {
-    const detected = await detectBestFrame(tab.id)
-    startOrFocus(tab.id, detected.frameId, detected.result)
+    const page = await detectPage(tab.id)
+    startOrFocus(tab.id, page)
   } catch {
     // Pages that extensions can't script, like the browser's own pages, still get the window for copying
     const url = tab.url ? new URL(tab.url) : undefined
-    startOrFocus(tab.id, 0, { origin: url?.origin ?? 'null', hostname: url?.hostname ?? '', fields: [] })
+    startOrFocus(tab.id, { origin: url?.origin ?? 'null', hostname: url?.hostname ?? '', fields: [] })
   }
 }
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === FILL_MENU) {
-    open(tab)
-  } else if (info.menuItemId === FIELD_ICON_MENU) {
-    // Called synchronously, because permissions.request needs the user gesture of the click
-    const changed = info.checked ? chrome.permissions.request(ALL_URLS) : chrome.permissions.remove(ALL_URLS)
-    changed.catch(() => {}).then(syncFieldIcon)
-  }
-})
-
 chrome.runtime.onMessage.addListener((message, sender) => {
-  const tabId = sender.tab?.id
-  if (tabId === undefined) return
-  if (message.trigger === 'field_icon') {
-    startOrFocus(tabId, sender.frameId, message.page)
-  } else if (message.pageChanged) {
-    const session = sessions.get(tabId)
-    if (session?.frameId === sender.frameId) {
-      postPage(session, message.pageChanged, false)
-    }
-  }
+  const session = sessions.get(sender.tab?.id)
+  if (session && message.pageChanged) postPage(session, message.pageChanged, false)
 })
 
 chrome.tabs.onUpdated.addListener((tabId, { status }) => {
@@ -105,12 +42,11 @@ chrome.tabs.onUpdated.addListener((tabId, { status }) => {
   if (status === 'loading') session.navigated = true
   if (status !== 'complete' || !session.navigated) return
   session.navigated = false
-  detectBestFrame(tabId)
-    .then(({ frameId, result }) => {
+  detectPage(tabId)
+    .then(page => {
       if (sessions.get(tabId) !== session) return
-      session.frameId = frameId
-      postPage(session, result, false)
-      return watchFrame(tabId, frameId)
+      postPage(session, page, false)
+      return watchPage(tabId)
     })
     .catch(() => {})
 })
@@ -120,51 +56,29 @@ chrome.tabs.onRemoved.addListener(tabId => {
   if (session) endSession(tabId, session)
 })
 
-async function detectBestFrame(tabId) {
-  let results
-  if (await chrome.permissions.contains(ALL_URLS)) {
-    results = await detectIn({ tabId, allFrames: true }).catch(() => undefined)
-  }
-  results ??= await detectIn({ tabId })
-  const topOrigin = results.find(({ frameId }) => frameId === 0)?.result?.origin
-  const rank = ({ frameId, result }) => {
-    const kind = FRAME_PRIORITY.findIndex(kind => result.fields.includes(kind))
-    const group = kind < 0 ? 2 : result.origin === topOrigin ? 0 : 1
-    return (group * FRAME_PRIORITY.length + Math.max(kind, 0)) * 2 + (frameId === 0 ? 0 : 1)
-  }
-  return results.filter(({ result }) => result).reduce((best, result) => rank(result) < rank(best) ? result : best)
+function watchPage(tabId) {
+  return chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.pass4browser.watch() })
 }
 
-function watchFrame(tabId, frameId) {
-  return chrome.scripting.executeScript({
-    target: { tabId, frameIds: [frameId] },
-    func: () => globalThis.pass4browser.watch(),
-  })
+function unwatchPage(tabId) {
+  chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.pass4browser?.unwatch() }).catch(() => {})
 }
 
-function unwatchFrame(tabId, frameId) {
-  chrome.scripting.executeScript({
-    target: { tabId, frameIds: [frameId] },
-    func: () => globalThis.pass4browser?.unwatch(),
-  }).catch(() => {})
-}
-
-async function detectIn(target) {
+async function detectPage(tabId) {
+  const target = { tabId }
   await chrome.scripting.executeScript({ target, files: ['page.js'] })
-  return chrome.scripting.executeScript({ target, func: () => globalThis.pass4browser.detect(null) })
+  const [{ result }] = await chrome.scripting.executeScript({ target, func: () => globalThis.pass4browser.detect() })
+  return result
 }
 
-function startOrFocus(tabId, frameId, page) {
+function startOrFocus(tabId, page) {
   const existing = sessions.get(tabId)
-  const session = existing ?? connect(tabId)
-  if (existing && existing.frameId !== frameId) unwatchFrame(tabId, existing.frameId)
-  session.frameId = frameId
   if (existing) {
-    postPage(session, page, true)
+    postPage(existing, page, true)
   } else {
-    session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page })
+    connect(tabId).port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page })
   }
-  watchFrame(tabId, frameId).catch(() => {})
+  watchPage(tabId).catch(() => {})
 }
 
 function connect(tabId) {
@@ -182,7 +96,7 @@ function connect(tabId) {
 
 function endSession(tabId, session) {
   session.port.disconnect()
-  unwatchFrame(tabId, session.frameId)
+  unwatchPage(tabId)
   if (sessions.get(tabId) === session) sessions.delete(tabId)
 }
 
@@ -203,15 +117,15 @@ async function onHostMessage(tabId, session, message) {
       return
     case 'fill': {
       const { origin, field, value } = message
-      const result = await fillFrame(tabId, session.frameId, origin, field, value)
+      const result = await fillPage(tabId, origin, field, value)
       if (sessions.get(tabId) !== session) return
       session.port.postMessage({ _msg: 'fill_result', ...result })
     }
   }
 }
 
-async function fillFrame(tabId, frameId, origin, field, value) {
-  const target = { tabId, frameIds: [frameId] }
+async function fillPage(tabId, origin, field, value) {
+  const target = { tabId }
   try {
     await chrome.scripting.executeScript({ target, files: ['page.js'] })
   } catch (error) {
