@@ -1,4 +1,5 @@
-use super::{Action, Labels, actions, cancel_button, field, primary_button, submit_pressed};
+use super::Action;
+use super::widgets::{Labels, actions, cancel_button, field, primary_button, submit_pressed};
 use crate::login_suggester::{FieldByKey, LoginSuggester};
 use eframe::egui::Ui;
 

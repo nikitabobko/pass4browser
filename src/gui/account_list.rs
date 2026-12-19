@@ -1,4 +1,5 @@
-use super::{Action, Labels, copy_button, field, icon_button, icon_slot, submit_pressed};
+use super::Action;
+use super::widgets::{Labels, copy_button, field, icon_button, icon_slot, submit_pressed};
 use crate::config::{self, Config};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{

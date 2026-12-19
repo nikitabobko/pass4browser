@@ -1,5 +1,5 @@
-use super::{ACTIONS_GAP, actions, cancel_button, cancel_pressed};
-use eframe::egui::{CentralPanel, ScrollArea, Ui, Vec2, vec2};
+use super::widgets::{ACTIONS_GAP, actions, cancel_button, cancel_pressed};
+use eframe::egui::{CentralPanel, ScrollArea, Ui, Vec2, ViewportCommand, vec2};
 
 pub const SIZE: Vec2 = vec2(400.0, 200.0);
 pub const TITLE: &str = "pass4browser error";
@@ -29,4 +29,14 @@ pub fn show(ui: &mut Ui, errors: &[String]) -> bool {
         })
         .inner;
     close_requested || dismissed
+}
+
+pub struct ErrorWindow<'a>(pub &'a [String]);
+
+impl eframe::App for ErrorWindow<'_> {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if show(ui, self.0) {
+            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+        }
+    }
 }

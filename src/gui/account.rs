@@ -1,6 +1,7 @@
+use super::Action;
 use super::suggester::{Source, SuggesterForm};
-use super::{
-    ACTIONS_GAP, Action, ICON_BUTTON_SIZE, actions, cancel_button, cancel_pressed, command_pressed,
+use super::widgets::{
+    ACTIONS_GAP, ICON_BUTTON_SIZE, actions, cancel_button, cancel_pressed, command_pressed,
     copy_button, icon_button, icon_slot, primary_button, reveal_button, secret_field, star_button,
     submit_pressed,
 };

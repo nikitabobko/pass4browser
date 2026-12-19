@@ -1,4 +1,5 @@
-use super::{ACTIONS_GAP, Action, actions, primary_button, submit_pressed};
+use super::Action;
+use super::widgets::{ACTIONS_GAP, actions, primary_button, submit_pressed};
 use eframe::egui::{ScrollArea, TextEdit, TextStyle, Ui, vec2};
 
 #[derive(Default)]

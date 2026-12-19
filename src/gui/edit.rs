@@ -1,7 +1,8 @@
+use super::Action;
 use super::account_list::{PathEdit, PathSetting, Paths, display, footer_panel, path_row};
-use super::{
-    ACTIONS_GAP, Action, COMMAND_KEY, Labels, actions, cancel_button, cancel_pressed,
-    command_pressed, field, primary_button,
+use super::widgets::{
+    ACTIONS_GAP, COMMAND_KEY, Labels, actions, cancel_button, cancel_pressed, command_pressed,
+    field, primary_button,
 };
 use crate::generate_password;
 use crate::secret::Secret;
