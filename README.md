@@ -41,6 +41,8 @@ todo
 1. Make sure that your gpg asks you a password in GUI
    (configure pinentry, such as `pinentry-mac`, `pinentry-gnome3`, etc.)
 2. Install the extension (TODO: I am in process of publishing it to Chrome and Firefox stores)
+   Firefox: https://addons.mozilla.org/en-US/firefox/addon/pass4browser/
+   Chrome: https://chromewebstore.google.com/detail/pfjdoaclblciiiahickikdpfpgonmhid/preview?hl=en-GB&authuser=0
 3. Install the native host
 
 ## Password store organization limitations
