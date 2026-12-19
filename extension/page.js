@@ -90,6 +90,90 @@ if (!globalThis.pass4browser) {
     }
   }
 
+  const GLOW_WIDTH = 2
+  const GLOW_SPOT = 'conic-gradient(rgb(245 158 11 / 0.95), rgb(245 158 11 / 0) 0.18turn 0.82turn, rgb(245 158 11 / 0.95))'
+  const GLOW_LAYERS = [
+    { thickness: 10, blur: 10, background: `${GLOW_SPOT}, rgb(251 191 36 / 0.45)`, spins: true },
+    { thickness: GLOW_WIDTH, blur: 1, background: 'rgb(251 191 36 / 0.7)', spins: false },
+  ]
+  const glows = new Map()
+  const glowLayer = document.createElement('pass4browser-glow')
+  const glowRoot = glowLayer.attachShadow({ mode: 'closed' })
+  let glowFrame
+
+  const fieldInputs = () => {
+    const { login, password, otp } = findFields(document)
+    return [login, ...(password ? withSiblingPasswords(password) : []), otp].filter(Boolean)
+  }
+
+  // Styles go through CSSOM, because pages with a strict Content-Security-Policy block <style> elements
+  const createGlow = () => {
+    const glow = document.createElement('div')
+    Object.assign(glow.style, { position: 'fixed', zIndex: '2147483647', pointerEvents: 'none' })
+    for (const { thickness, blur, background, spins } of GLOW_LAYERS) {
+      const layer = glow.appendChild(document.createElement('div'))
+      Object.assign(layer.style, { position: 'absolute', inset: '0', filter: `blur(${blur}px)` })
+      const ring = layer.appendChild(document.createElement('div'))
+      Object.assign(ring.style, {
+        position: 'absolute',
+        inset: `${-thickness / 2}px`,
+        padding: `${thickness}px`,
+        mask: 'linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0)',
+      })
+      const stretcher = ring.appendChild(document.createElement('div'))
+      Object.assign(stretcher.style, { position: 'absolute', inset: '0' })
+      const spinner = stretcher.appendChild(document.createElement('div'))
+      Object.assign(spinner.style, { position: 'absolute', left: '50%', top: '50%', translate: '-50% -50%', background })
+      if (spins) spinner.animate([{ rotate: '0turn' }, { rotate: '1turn' }], { duration: 4000, iterations: Infinity })
+    }
+    glowRoot.append(glow)
+    return glow
+  }
+
+  const positionGlows = () => {
+    for (const [input, glow] of glows) {
+      const { left, top, width, height } = input.getBoundingClientRect()
+      const cornerRadius = getComputedStyle(input).borderTopLeftRadius
+      const radius = Math.min(parseFloat(cornerRadius) * (cornerRadius.endsWith('%') ? Math.min(width, height) / 100 : 1), Math.min(width, height) / 2)
+      Object.assign(glow.style, {
+        left: `${left - GLOW_WIDTH / 2}px`,
+        top: `${top - GLOW_WIDTH / 2}px`,
+        width: `${width + GLOW_WIDTH}px`,
+        height: `${height + GLOW_WIDTH}px`,
+        display: width && height ? 'block' : 'none',
+      })
+      const stretch = Math.max(width / height, 1) ** 0.7
+      GLOW_LAYERS.forEach(({ thickness }, index) => {
+        const ring = glow.children[index].firstChild
+        const stretcher = ring.firstChild
+        const diagonal = `${Math.ceil(Math.hypot(width + GLOW_WIDTH + thickness, height + GLOW_WIDTH + thickness))}px`
+        ring.style.borderRadius = `${radius + (GLOW_WIDTH + thickness) / 2}px`
+        stretcher.style.scale = `${stretch} 1`
+        Object.assign(stretcher.firstChild.style, { width: diagonal, height: diagonal })
+      })
+    }
+    glowFrame = requestAnimationFrame(positionGlows)
+  }
+
+  const highlight = inputs => {
+    for (const [input, glow] of glows) {
+      if (inputs.includes(input)) continue
+      glow.remove()
+      glows.delete(input)
+    }
+    for (const input of inputs) {
+      if (!glows.has(input)) glows.set(input, createGlow())
+    }
+    if (glows.size && !glowFrame) {
+      document.documentElement.append(glowLayer)
+      positionGlows()
+    } else if (!glows.size && glowFrame) {
+      cancelAnimationFrame(glowFrame)
+      glowFrame = undefined
+      glowLayer.remove()
+    }
+  }
+
   let stopWatching
 
   const detect = () => {
@@ -127,7 +211,9 @@ if (!globalThis.pass4browser) {
     watch() {
       if (stopWatching) return
       let reportedPage = JSON.stringify(detect())
+      highlight(fieldInputs())
       stopWatching = observe(() => {
+        highlight(fieldInputs())
         const current = detect()
         const json = JSON.stringify(current)
         if (json === reportedPage) return
@@ -139,6 +225,7 @@ if (!globalThis.pass4browser) {
     unwatch() {
       stopWatching?.()
       stopWatching = undefined
+      highlight([])
     },
   }
 }
