@@ -15,6 +15,7 @@ const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
 const FRAME_PRIORITY = ['password', 'otp', 'login']
 
 const sessions = new Map()
+let fieldIconSync = Promise.resolve()
 
 chrome.runtime.onInstalled.addListener(setUp)
 chrome.runtime.onStartup.addListener(setUp)
@@ -36,7 +37,12 @@ async function setUp() {
   await syncFieldIcon()
 }
 
-async function syncFieldIcon() {
+function syncFieldIcon() {
+  fieldIconSync = fieldIconSync.catch(() => {}).then(applyFieldIconPermission)
+  return fieldIconSync
+}
+
+async function applyFieldIconPermission() {
   const granted = await chrome.permissions.contains(ALL_URLS)
   chrome.contextMenus.update(FIELD_ICON_MENU, { checked: granted })
   const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [FIELD_ICON_SCRIPT] })
