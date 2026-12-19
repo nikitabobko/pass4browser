@@ -63,8 +63,16 @@ if (!globalThis.pass4browser) {
     return { login: target, password: isPasswordType(next) ? next : undefined }
   }
 
+  const passwordPurpose = input => input.autocomplete.split(' ').find(token => token.endsWith('-password'))
+
+  const isSiblingPassword = (password, input) => {
+    const purposes = [passwordPurpose(password), passwordPurpose(input)]
+    if (!password.form) return !input.form && purposes.every(purpose => purpose === 'new-password')
+    return purposes.includes(undefined) || purposes[0] === purposes[1]
+  }
+
   const withSiblingPasswords = password => [password, ...fillableInputs(password.form ?? document)
-    .filter(input => input !== password && isPasswordType(input))]
+    .filter(input => input !== password && isPasswordType(input) && isSiblingPassword(password, input))]
 
   // account.apple.com ignores input into a field that isn't focused. Browsers don't fire focus events
   // while their window is in the background, e.g. behind the pass4browser window
