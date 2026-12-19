@@ -65,7 +65,8 @@ pass4browser detects logins from the following locations and allows choosing bet
 - File name
 - Parent directory name
 - Explicit `login:`, `email:`, `user:` fields in the file (field names are configurable)
-- The second line of the file (my personal favorite)
+- The second line of the file.
+  Or to be precise, the value in the key-value pair in the second line of the file (my personal favorite)
 
 ## AI
 
