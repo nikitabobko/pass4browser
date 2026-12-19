@@ -24,3 +24,4 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["NSG
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 x11rb = "0.13"
+winit = { version = "0.30", default-features = false, features = ["x11"] }

@@ -39,10 +39,6 @@ pub fn locate(pixels_per_point: f32) -> Option<MousePointer> {
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::ConnectionExt;
 
-    // Wayland doesn't let clients position their windows, and winit prefers Wayland when it's available
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        return None;
-    }
     let (connection, screen) = x11rb::connect(None).ok()?;
     let screen = &connection.setup().roots[screen];
     let pointer = connection.query_pointer(screen.root).ok()?.reply().ok()?;

@@ -43,10 +43,6 @@ impl PreviousApp {
         use x11rb::connection::Connection;
         use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
 
-        // Wayland doesn't let clients hand the focus to another app, and winit prefers Wayland when it's available
-        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-            return None;
-        }
         let (connection, screen) = x11rb::connect(None).ok()?;
         let root = connection.setup().roots[screen].root;
         let net_active_window = connection

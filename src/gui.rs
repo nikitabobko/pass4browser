@@ -54,10 +54,7 @@ const COMMAND_KEY: &str = if cfg!(target_os = "macos") {
 
 pub fn run(page: Page) -> Result {
     let icon = Arc::new(eframe::icon_data::from_png_bytes(ICON_PNG)?);
-    let options = eframe::NativeOptions {
-        viewport: viewport(TITLE, WINDOW_SIZE, icon.clone()),
-        ..Default::default()
-    };
+    let options = native_options(viewport(TITLE, WINDOW_SIZE, icon.clone()));
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(false);
     egui_material_icons::initialize(&ctx);
@@ -87,10 +84,7 @@ pub fn run(page: Page) -> Result {
 /// For the errors that end the session, when there is no window to report them in
 pub fn show_error(error: &str) -> Result {
     let icon = Arc::new(eframe::icon_data::from_png_bytes(ICON_PNG)?);
-    let options = eframe::NativeOptions {
-        viewport: viewport(error_window::TITLE, error_window::SIZE, icon),
-        ..Default::default()
-    };
+    let options = native_options(viewport(error_window::TITLE, error_window::SIZE, icon));
     let ctx = egui::Context::default();
     ctx.all_styles_mut(square_corners);
     ctx.all_styles_mut(yellow_accent);
@@ -103,6 +97,28 @@ pub fn show_error(error: &str) -> Result {
     )?;
     Ok(())
 }
+
+fn native_options(viewport: ViewportBuilder) -> eframe::NativeOptions {
+    eframe::NativeOptions {
+        viewport,
+        event_loop_builder: Some(Box::new(prefer_x11)),
+        ..Default::default()
+    }
+}
+
+// Wayland doesn't let clients position their windows, keep them on top or hand the focus to
+// another app, and winit prefers Wayland when it's available
+#[cfg(target_os = "linux")]
+fn prefer_x11(builder: &mut eframe::EventLoopBuilder<eframe::UserEvent>) {
+    use winit::platform::x11::EventLoopBuilderExtX11;
+
+    if std::env::var_os("DISPLAY").is_some() {
+        builder.with_x11();
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn prefer_x11(_builder: &mut eframe::EventLoopBuilder<eframe::UserEvent>) {}
 
 fn viewport(title: &str, size: Vec2, icon: Arc<IconData>) -> ViewportBuilder {
     ViewportBuilder::default()
