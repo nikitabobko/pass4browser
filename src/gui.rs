@@ -722,6 +722,9 @@ impl App {
                 position.clamp(pointer.screen.min, max),
             ));
         }
+        // On X11, winit sets the level only on windows created visible, and eframe creates them
+        // hidden
+        ctx.send_viewport_cmd(ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
     }
 
