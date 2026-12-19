@@ -16,7 +16,7 @@ use crate::login_suggester::{LoginSuggester, SuggesterKind};
 use crate::previous_app::PreviousApp;
 use crate::protocol::{self, FillOutcome, Incoming, Outgoing, Page};
 use crate::secret::Secret;
-use crate::{Result, clipboard, display_server, passive_window, password_store};
+use crate::{Result, clipboard, display_server, password_store};
 use autofill::AutofillView;
 use commit::CommitView;
 use edit::EditForm;
@@ -538,7 +538,7 @@ impl eframe::App for Window<'_> {
         let ctx = ui.ctx().clone();
         if !app.placed {
             app.placed = true;
-            passive_window::make_passive(frame);
+            indicator::skip_taskbar_and_focus(frame);
             app.display_server = display_server::detect(frame);
             app.place_indicator(&ctx);
         }

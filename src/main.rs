@@ -7,7 +7,6 @@ mod install;
 mod login_suggester;
 mod mouse_pointer;
 mod otp;
-mod passive_window;
 mod password_store;
 mod previous_app;
 mod protocol;
