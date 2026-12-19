@@ -1,21 +1,15 @@
 const HOST_NAME = 'pass4browser'
 const PROTOCOL_VERSION = 6
 const ALL_URLS = { origins: ['<all_urls>'] }
-const FIELD_ICON_SCRIPT = 'field-icon'
-const FIELD_ICON_FILES = ['page.js', 'field-icon.js']
 const FILL_MENU = 'fill'
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
+const NO_ACCESS = "Access to all sites is turned off. Allow it in the extension's settings."
 const FRAME_PRIORITY = ['password', 'otp', 'login']
 
 const sessions = new Map()
-let fieldIconSync = Promise.resolve()
 
 chrome.runtime.onInstalled.addListener(setUp)
 chrome.runtime.onStartup.addListener(setUp)
-chrome.permissions.onAdded.addListener(async () => {
-  if (await syncFieldIcon()) await showFieldIconInOpenTabs()
-})
-chrome.permissions.onRemoved.addListener(syncFieldIcon)
 
 async function setUp() {
   await chrome.contextMenus.removeAll()
@@ -24,40 +18,16 @@ async function setUp() {
     title: 'Fill from pass4browser',
     contexts: ['page', 'frame', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
   })
-  await syncFieldIcon()
-}
-
-function syncFieldIcon() {
-  fieldIconSync = fieldIconSync.catch(() => {}).then(applyFieldIconPermission)
-  return fieldIconSync
-}
-
-async function applyFieldIconPermission() {
-  const granted = await chrome.permissions.contains(ALL_URLS)
-  const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [FIELD_ICON_SCRIPT] })
-  if (granted && !registered.length) {
-    await chrome.scripting.registerContentScripts([{
-      id: FIELD_ICON_SCRIPT,
-      js: FIELD_ICON_FILES,
-      matches: ['<all_urls>'],
-      allFrames: true,
-    }])
-  } else if (!granted && registered.length) {
-    await chrome.scripting.unregisterContentScripts({ ids: [FIELD_ICON_SCRIPT] })
-  }
-  return granted
-}
-
-async function showFieldIconInOpenTabs() {
-  const tabs = await chrome.tabs.query({})
-  await Promise.all(tabs.map(({ id }) => chrome.scripting
-    .executeScript({ target: { tabId: id, allFrames: true }, files: FIELD_ICON_FILES })
-    .catch(() => {})))
 }
 
 chrome.action.onClicked.addListener(open)
 
 async function open(tab) {
+  // Chrome's "On click" site access lets the extension into the clicked tab anyway
+  if (!await chrome.permissions.contains(ALL_URLS)) {
+    showError(tab.id, NO_ACCESS)
+    return
+  }
   try {
     const detected = await detectBestFrame(tab.id)
     startOrFocus(tab.id, detected.frameId, detected.result)
@@ -105,11 +75,7 @@ chrome.tabs.onRemoved.addListener(tabId => {
 })
 
 async function detectBestFrame(tabId) {
-  let results
-  if (await chrome.permissions.contains(ALL_URLS)) {
-    results = await detectIn({ tabId, allFrames: true }).catch(() => undefined)
-  }
-  results ??= await detectIn({ tabId })
+  const results = await detectIn({ tabId, allFrames: true })
   const topOrigin = results.find(({ frameId }) => frameId === 0)?.result?.origin
   const rank = ({ frameId, result }) => {
     const kind = FRAME_PRIORITY.findIndex(kind => result.fields.includes(kind))

@@ -10,8 +10,15 @@
       "data_collection_permissions": { "required": ["none"] }
     }
   },
-  "permissions": ["nativeMessaging", "activeTab", "scripting", "contextMenus"],
+  "permissions": ["nativeMessaging", "scripting", "contextMenus"],
   "host_permissions": ["<all_urls>"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["page.js", "field-icon.js"],
+      "all_frames": true
+    }
+  ],
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
