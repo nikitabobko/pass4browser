@@ -67,7 +67,7 @@ chrome.action.onClicked.addListener(open)
 
 async function open(tab) {
   try {
-    const detected = await detect(tab.id)
+    const detected = await detectBestFrame(tab.id)
     startOrFocus(tab.id, detected.frameId, detected.result)
   } catch {
     // Pages that extensions can't script, like the browser's own pages, still get the window for copying
@@ -105,12 +105,12 @@ chrome.tabs.onUpdated.addListener((tabId, { status }) => {
   if (status === 'loading') session.navigated = true
   if (status !== 'complete' || !session.navigated) return
   session.navigated = false
-  detect(tabId)
+  detectBestFrame(tabId)
     .then(({ frameId, result }) => {
       if (sessions.get(tabId) !== session) return
       session.frameId = frameId
       postPage(session, result, false)
-      return watch(tabId, frameId)
+      return watchFrame(tabId, frameId)
     })
     .catch(() => {})
 })
@@ -120,7 +120,7 @@ chrome.tabs.onRemoved.addListener(tabId => {
   if (session) endSession(tabId, session)
 })
 
-async function detect(tabId) {
+async function detectBestFrame(tabId) {
   let results
   if (await chrome.permissions.contains(ALL_URLS)) {
     results = await detectIn({ tabId, allFrames: true }).catch(() => undefined)
@@ -135,14 +135,14 @@ async function detect(tabId) {
   return results.filter(({ result }) => result).reduce((best, result) => rank(result) < rank(best) ? result : best)
 }
 
-function watch(tabId, frameId) {
+function watchFrame(tabId, frameId) {
   return chrome.scripting.executeScript({
     target: { tabId, frameIds: [frameId] },
     func: () => globalThis.pass4browser.watch(),
   })
 }
 
-function unwatch(tabId, frameId) {
+function unwatchFrame(tabId, frameId) {
   chrome.scripting.executeScript({
     target: { tabId, frameIds: [frameId] },
     func: () => globalThis.pass4browser?.unwatch(),
@@ -157,14 +157,14 @@ async function detectIn(target) {
 function startOrFocus(tabId, frameId, page) {
   const existing = sessions.get(tabId)
   const session = existing ?? connect(tabId)
-  if (existing && existing.frameId !== frameId) unwatch(tabId, existing.frameId)
+  if (existing && existing.frameId !== frameId) unwatchFrame(tabId, existing.frameId)
   session.frameId = frameId
   if (existing) {
     postPage(session, page, true)
   } else {
     session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page })
   }
-  watch(tabId, frameId).catch(() => {})
+  watchFrame(tabId, frameId).catch(() => {})
 }
 
 function connect(tabId) {
@@ -182,7 +182,7 @@ function connect(tabId) {
 
 function endSession(tabId, session) {
   session.port.disconnect()
-  unwatch(tabId, session.frameId)
+  unwatchFrame(tabId, session.frameId)
   if (sessions.get(tabId) === session) sessions.delete(tabId)
 }
 
@@ -203,14 +203,14 @@ async function onHostMessage(tabId, session, message) {
       return
     case 'fill': {
       const { origin, field, value } = message
-      const result = await fill(tabId, session.frameId, origin, field, value)
+      const result = await fillFrame(tabId, session.frameId, origin, field, value)
       if (sessions.get(tabId) !== session) return
       session.port.postMessage({ _msg: 'fill_result', ...result })
     }
   }
 }
 
-async function fill(tabId, frameId, origin, field, value) {
+async function fillFrame(tabId, frameId, origin, field, value) {
   const target = { tabId, frameIds: [frameId] }
   try {
     await chrome.scripting.executeScript({ target, files: ['page.js'] })
