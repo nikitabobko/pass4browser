@@ -97,10 +97,14 @@ if (!globalThis.pass4browser) {
     })
     observer.observe(document.documentElement, options)
     observeShadowRoots()
+    return () => {
+      clearTimeout(timer)
+      observer.disconnect()
+    }
   }
 
   let anchor
-  let watching = false
+  let stopWatching
 
   const anchorElement = () => {
     const element = anchor?.deref()
@@ -167,16 +171,20 @@ if (!globalThis.pass4browser) {
     },
 
     watch() {
-      if (watching) return
-      watching = true
+      if (stopWatching) return
       let reportedPage = JSON.stringify(page())
-      observe(() => {
+      stopWatching = observe(() => {
         const current = page()
         const json = JSON.stringify(current)
         if (json === reportedPage) return
         reportedPage = json
         chrome.runtime.sendMessage({ pageChanged: current }).catch(() => {})
       })
+    },
+
+    unwatch() {
+      stopWatching?.()
+      stopWatching = undefined
     },
   }
 }

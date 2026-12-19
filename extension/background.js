@@ -139,6 +139,13 @@ function watch(tabId, frameId) {
   })
 }
 
+function unwatch(tabId, frameId) {
+  chrome.scripting.executeScript({
+    target: { tabId, frameIds: [frameId] },
+    func: () => globalThis.pass4browser?.unwatch(),
+  }).catch(() => {})
+}
+
 async function detectMenuTarget(tabId, frameId, targetElementId) {
   const func = targetElementId => globalThis.pass4browser.detectMenuTarget(targetElementId)
   const [result] = await detectIn({ tabId, frameIds: [frameId] }, func, [targetElementId])
@@ -153,6 +160,7 @@ async function detectIn(target, func = () => globalThis.pass4browser.detect(null
 function startOrFocus(tabId, frameId, page, targetKinds = null) {
   const existing = sessions.get(tabId)
   const session = existing ?? connect(tabId)
+  if (existing && existing.frameId !== frameId) unwatch(tabId, existing.frameId)
   Object.assign(session, { frameId, targetKinds })
   const message = existing ? { _msg: 'page', focus: true } : { _msg: 'start', v: PROTOCOL_VERSION }
   session.port.postMessage({ ...message, page: forHost(session, page) })
@@ -174,6 +182,7 @@ function connect(tabId) {
 
 function endSession(tabId, session) {
   session.port.disconnect()
+  unwatch(tabId, session.frameId)
   if (sessions.get(tabId) === session) sessions.delete(tabId)
 }
 
