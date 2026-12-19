@@ -5,13 +5,6 @@ const FIELD_ICON_SCRIPT = 'field-icon'
 const FIELD_ICON_FILES = ['page.js', 'field-icon.js']
 const FIELD_ICON_MENU = 'field-icon'
 const FILL_MENU = 'fill'
-const FILL_SUBMENUS = [
-  // Firefox treats `&` as an access key marker
-  { id: 'fill-all', title: `Fill login ${globalThis.browser ? '&&' : '&'} password`, kinds: ['login', 'password'] },
-  { id: 'fill-login', title: 'Fill login only', kinds: ['login'] },
-  { id: 'fill-password', title: 'Fill password only', kinds: ['password'] },
-  { id: 'fill-otp', title: 'Fill OTP only', kinds: ['otp'] },
-]
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
 const FRAME_PRIORITY = ['password', 'otp', 'login']
 
@@ -27,10 +20,11 @@ chrome.permissions.onRemoved.addListener(syncFieldIcon)
 
 async function setUp() {
   await chrome.contextMenus.removeAll()
-  chrome.contextMenus.create({ id: FILL_MENU, title: 'Fill from pass4browser', contexts: ['editable'] })
-  for (const { id, title } of FILL_SUBMENUS) {
-    chrome.contextMenus.create({ id, parentId: FILL_MENU, title, contexts: ['editable'] })
-  }
+  chrome.contextMenus.create({
+    id: FILL_MENU,
+    title: 'Fill from pass4browser',
+    contexts: ['page', 'frame', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
+  })
   chrome.contextMenus.create({
     id: FIELD_ICON_MENU,
     title: 'Show icon in login fields (requires additional permission)',
@@ -69,7 +63,9 @@ async function showFieldIconInOpenTabs() {
     .catch(() => {})))
 }
 
-chrome.action.onClicked.addListener(async tab => {
+chrome.action.onClicked.addListener(open)
+
+async function open(tab) {
   try {
     const detected = await detect(tab.id)
     startOrFocus(tab.id, detected.frameId, detected.result)
@@ -78,14 +74,11 @@ chrome.action.onClicked.addListener(async tab => {
     const url = tab.url ? new URL(tab.url) : undefined
     startOrFocus(tab.id, 0, { origin: url?.origin ?? 'null', hostname: url?.hostname ?? '', fields: [], anchor: null })
   }
-})
+}
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  const fillMenu = FILL_SUBMENUS.find(menu => menu.id === info.menuItemId)
-  if (fillMenu) {
-    detectMenuTarget(tab.id, info.frameId, info.targetElementId ?? null)
-      .then(({ frameId, result }) => startOrFocus(tab.id, frameId, result, fillMenu.kinds))
-      .catch(error => showError(tab.id, error.message))
+  if (info.menuItemId === FILL_MENU) {
+    open(tab)
   } else if (info.menuItemId === FIELD_ICON_MENU) {
     // Called synchronously, because permissions.request needs the user gesture of the click
     const changed = info.checked ? chrome.permissions.request(ALL_URLS) : chrome.permissions.remove(ALL_URLS)
@@ -116,7 +109,6 @@ chrome.tabs.onUpdated.addListener((tabId, { status }) => {
     .then(({ frameId, result }) => {
       if (sessions.get(tabId) !== session) return
       session.frameId = frameId
-      session.targetKinds = null
       postPage(session, result, false)
       return watch(tabId, frameId)
     })
@@ -157,26 +149,20 @@ function unwatch(tabId, frameId) {
   }).catch(() => {})
 }
 
-async function detectMenuTarget(tabId, frameId, targetElementId) {
-  const func = targetElementId => globalThis.pass4browser.detectMenuTarget(targetElementId)
-  const [result] = await detectIn({ tabId, frameIds: [frameId] }, func, [targetElementId])
-  return result
-}
-
-async function detectIn(target, func = () => globalThis.pass4browser.detect(null), args = []) {
+async function detectIn(target) {
   await chrome.scripting.executeScript({ target, files: ['page.js'] })
-  return chrome.scripting.executeScript({ target, func, args })
+  return chrome.scripting.executeScript({ target, func: () => globalThis.pass4browser.detect(null) })
 }
 
-function startOrFocus(tabId, frameId, page, targetKinds = null) {
+function startOrFocus(tabId, frameId, page) {
   const existing = sessions.get(tabId)
   const session = existing ?? connect(tabId)
   if (existing && existing.frameId !== frameId) unwatch(tabId, existing.frameId)
-  Object.assign(session, { frameId, targetKinds })
+  session.frameId = frameId
   if (existing) {
     postPage(session, page, true)
   } else {
-    session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page: forHost(session, page) })
+    session.port.postMessage({ _msg: 'start', v: PROTOCOL_VERSION, page })
   }
   watch(tabId, frameId).catch(() => {})
 }
@@ -200,12 +186,8 @@ function endSession(tabId, session) {
   if (sessions.get(tabId) === session) sessions.delete(tabId)
 }
 
-function forHost(session, page) {
-  return session.targetKinds ? { ...page, anchor: session.targetKinds[0] } : page
-}
-
 function postPage(session, page, focus) {
-  session.port.postMessage({ _msg: 'page', page: forHost(session, page), focus })
+  session.port.postMessage({ _msg: 'page', page, focus })
 }
 
 async function onHostMessage(tabId, session, message) {
@@ -221,15 +203,14 @@ async function onHostMessage(tabId, session, message) {
       return
     case 'fill': {
       const { origin, field, value } = message
-      const result = await fill(tabId, session.frameId, origin, field, value, session.targetKinds)
+      const result = await fill(tabId, session.frameId, origin, field, value)
       if (sessions.get(tabId) !== session) return
-      if (result.outcome === 'filled') session.targetKinds = null
       session.port.postMessage({ _msg: 'fill_result', ...result })
     }
   }
 }
 
-async function fill(tabId, frameId, origin, field, value, targetKinds) {
+async function fill(tabId, frameId, origin, field, value) {
   const target = { tabId, frameIds: [frameId] }
   try {
     await chrome.scripting.executeScript({ target, files: ['page.js'] })
@@ -239,8 +220,8 @@ async function fill(tabId, frameId, origin, field, value, targetKinds) {
   try {
     const [{ result }] = await chrome.scripting.executeScript({
       target,
-      func: (origin, field, value, targetKinds) => globalThis.pass4browser.fill(origin, field, value, targetKinds),
-      args: [origin, field, value, targetKinds],
+      func: (origin, field, value) => globalThis.pass4browser.fill(origin, field, value),
+      args: [origin, field, value],
     })
     return result
   } catch (error) {

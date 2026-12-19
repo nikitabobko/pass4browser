@@ -50,19 +50,6 @@ if (!globalThis.pass4browser) {
 
   const findFields = scope => fieldsAmong(fillableInputs(scope))
 
-  const targetFields = (target, kinds) => {
-    if (kinds.length === 1) return { [kinds[0]]: target }
-    const inputs = inputsIn(target.form ?? document)
-      .filter(input => input === target || (isFillable(input) && (isLoginType(input) || isPasswordType(input))))
-    const index = inputs.indexOf(target)
-    if (isPasswordType(target)) {
-      const previous = inputs[index - 1]
-      return { login: isLoginType(previous) ? previous : undefined, password: target }
-    }
-    const next = index < 0 ? undefined : inputs[index + 1]
-    return { login: target, password: isPasswordType(next) ? next : undefined }
-  }
-
   const passwordPurpose = input => input.autocomplete.split(' ').find(token => token.endsWith('-password'))
 
   const isSiblingPassword = (password, input) => {
@@ -135,13 +122,7 @@ if (!globalThis.pass4browser) {
     observe,
     detect,
 
-    detectMenuTarget(targetElementId) {
-      let focused = document.activeElement
-      while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement
-      return detect(globalThis.browser?.menus?.getTargetElement(targetElementId) ?? focused)
-    },
-
-    fill(origin, field, value, targetKinds) {
+    fill(origin, field, value) {
       // Sandboxed frames, data: and file: URLs all have the origin 'null', so it can't tell them apart
       if (origin === 'null') {
         return { outcome: 'failed', error_msg: "Pages without an origin can't be filled" }
@@ -150,17 +131,9 @@ if (!globalThis.pass4browser) {
         return { outcome: 'origin_changed', page_origin: location.origin }
       }
       const target = anchorElement()
-      if (targetKinds && !target) {
-        return { outcome: 'failed', error_msg: 'The field you right-clicked is no longer on the page' }
-      }
-      if (targetKinds && !['input', 'textarea'].includes(target.localName)) {
-        return { outcome: 'failed', error_msg: 'Only text fields can be filled' }
-      }
-      const input = targetKinds
-        ? targetFields(target, targetKinds)[field]
-        : findFields(target?.form ?? document)[field] ?? findFields(document)[field]
+      const input = findFields(target?.form ?? document)[field] ?? findFields(document)[field]
       if (!input) return { outcome: 'failed', error_msg: `No ${field === 'otp' ? 'OTP' : field} field found on this page` }
-      const inputs = field === 'password' && targetKinds?.length !== 1 ? withSiblingPasswords(input) : [input]
+      const inputs = field === 'password' ? withSiblingPasswords(input) : [input]
       for (const input of inputs) {
         focus(input)
         input.value = value
