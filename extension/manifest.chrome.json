@@ -5,7 +5,7 @@
   "description": "Autofill logins, passwords and OTP codes from pass",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtFQ8NOFgMnrs/Ja/aaWV9oQBQlf7t9Zc/+2Fpwgz11J0qjx6DHs8Bc/WJ/RKogwFNs7plS1RQN8qVdoWKToEjQNnllXCnWCd7mOTFMtjmUpYYQbC9jw+xLP5IC04BLRpNvdoQlKQssGBgH9/tgIcu+uM4HGmebgjYH4Mv4Eljl67enJ1X2z0xBJknAQ7fC21PH8W3dAelS0QFo49lb/OyIWG+XX0KLGgX/wTJThSRGEf5fNxqhvYgSHECN7mwa3PBT820FMp3XtQ7PYNOX+EdRaa9ZSUcWWWaifAI+tn0bZzzouK5erRp0P2zYKj1AP1a0tZsahIz0OwLvYR6bLxKQIDAQAB",
   "permissions": ["nativeMessaging", "activeTab", "scripting", "contextMenus"],
-  "optional_host_permissions": ["<all_urls>"],
+  "host_permissions": ["<all_urls>"],
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",

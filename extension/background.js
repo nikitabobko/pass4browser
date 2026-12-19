@@ -3,7 +3,6 @@ const PROTOCOL_VERSION = 6
 const ALL_URLS = { origins: ['<all_urls>'] }
 const FIELD_ICON_SCRIPT = 'field-icon'
 const FIELD_ICON_FILES = ['page.js', 'field-icon.js']
-const FIELD_ICON_MENU = 'field-icon'
 const FILL_MENU = 'fill'
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
 const FRAME_PRIORITY = ['password', 'otp', 'login']
@@ -25,12 +24,6 @@ async function setUp() {
     title: 'Fill from pass4browser',
     contexts: ['page', 'frame', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
   })
-  chrome.contextMenus.create({
-    id: FIELD_ICON_MENU,
-    title: 'Show icon in login fields (requires additional permission)',
-    type: 'checkbox',
-    contexts: ['action'],
-  })
   await syncFieldIcon()
 }
 
@@ -41,7 +34,6 @@ function syncFieldIcon() {
 
 async function applyFieldIconPermission() {
   const granted = await chrome.permissions.contains(ALL_URLS)
-  chrome.contextMenus.update(FIELD_ICON_MENU, { checked: granted })
   const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [FIELD_ICON_SCRIPT] })
   if (granted && !registered.length) {
     await chrome.scripting.registerContentScripts([{
@@ -76,15 +68,7 @@ async function open(tab) {
   }
 }
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === FILL_MENU) {
-    open(tab)
-  } else if (info.menuItemId === FIELD_ICON_MENU) {
-    // Called synchronously, because permissions.request needs the user gesture of the click
-    const changed = info.checked ? chrome.permissions.request(ALL_URLS) : chrome.permissions.remove(ALL_URLS)
-    changed.catch(() => {}).then(syncFieldIcon)
-  }
-})
+chrome.contextMenus.onClicked.addListener((info, tab) => open(tab))
 
 chrome.runtime.onMessage.addListener((message, sender) => {
   const tabId = sender.tab?.id
