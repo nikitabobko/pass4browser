@@ -3,7 +3,7 @@ const PROTOCOL_VERSION = 6
 const ALL_URLS = { origins: ['<all_urls>'] }
 const FILL_MENU = 'fill'
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
-const NO_ACCESS = "Access to all sites is turned off. Allow it in the extension's settings."
+const NO_ACCESS = 'pass4browser needs access to all sites.'
 const FRAME_PRIORITY = ['password', 'otp', 'login']
 
 const sessions = new Map()
@@ -181,13 +181,14 @@ async function fillFrame(tabId, frameId, origin, field, value) {
   }
 }
 
+// When the popup can't be opened, e.g. the browser window isn't focused, the next click on the button shows it
 function showError(tabId, message) {
-  chrome.action.setBadgeText({ tabId, text: '!' }).catch(() => {})
-  chrome.action.setBadgeBackgroundColor({ tabId, color: '#b3261e' }).catch(() => {})
-  chrome.action.setTitle({ tabId, title: `pass4browser: ${message}` }).catch(() => {})
+  chrome.action.setPopup({ tabId, popup: `error.html?${new URLSearchParams({ tab: tabId, message })}` })
+    .then(() => chrome.tabs.get(tabId))
+    .then(({ windowId }) => chrome.action.openPopup({ windowId }))
+    .catch(() => {})
 }
 
 function clearError(tabId) {
-  chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {})
-  chrome.action.setTitle({ tabId, title: chrome.runtime.getManifest().name }).catch(() => {})
+  chrome.action.setPopup({ tabId, popup: '' }).catch(() => {})
 }
