@@ -304,6 +304,7 @@ struct OpenWindow {
     builder: Option<ViewportBuilder>,
     focused: bool,
     focused_once: bool,
+    minimized: bool,
     outer_rect: Option<Rect>,
 }
 
@@ -639,15 +640,16 @@ impl App {
                 self.notice = format!("Filled the {}", account.field.name());
                 account.mark_filled();
                 let next = account.next_unfilled_field();
-                if next.is_none_or(|next| !self.page.fields.contains(&next)) {
-                    self.window = None;
-                    if let Some(previous_app) = &self.previous_app {
-                        previous_app.activate();
-                    }
-                }
+                let hand_back = next.is_none_or(|next| !self.page.fields.contains(&next));
                 match next {
                     Some(next) => account.field = next,
                     None => close_session(ctx),
+                }
+                if hand_back {
+                    self.hide_window(ctx);
+                    if let Some(previous_app) = &self.previous_app {
+                        previous_app.activate();
+                    }
                 }
             }
             Event::Message(Incoming::Start { .. }) => self.fail(UNEXPECTED_START, ctx),
@@ -779,7 +781,7 @@ impl App {
         let Some(rect) = ctx.input(|i| i.viewport().outer_rect) else {
             return;
         };
-        let Some(window) = &mut self.window else {
+        let Some(window) = self.window.as_mut().filter(|window| !window.minimized) else {
             return;
         };
         let moved = window.outer_rect.is_some_and(|last| last != rect);
@@ -797,7 +799,13 @@ impl App {
     }
 
     fn open_window(&mut self, ctx: &egui::Context) {
-        match &self.window {
+        match &mut self.window {
+            Some(window) if window.minimized => {
+                window.minimized = false;
+                window.focused_once = false;
+                ctx.send_viewport_cmd_to(window_id(), ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd_to(window_id(), ViewportCommand::Focus);
+            }
             Some(window) if window.builder.is_some() => {
                 ctx.send_viewport_cmd_to(window_id(), ViewportCommand::Focus);
             }
@@ -902,9 +910,34 @@ impl App {
         };
         window.focused = focused;
         window.focused_once |= focused;
-        if window.focused_once && !focused && !indicator_focused && hideable {
-            self.window = None;
+        if focused {
+            window.minimized = false;
         }
+        if window.focused_once && !focused && !indicator_focused && hideable {
+            self.hide_window(ctx);
+        }
+    }
+
+    fn hide_window(&mut self, ctx: &egui::Context) {
+        // Alt-Tab and the dock can bring back a minimized window, but not a closed one. On macOS,
+        // Cmd-Tab focuses the indicator, which reopens the window
+        if cfg!(target_os = "macos") {
+            self.window = None;
+            return;
+        }
+        match &mut self.window {
+            Some(window) if window.builder.is_some() => {
+                if !window.minimized {
+                    window.minimized = true;
+                    ctx.send_viewport_cmd_to(window_id(), ViewportCommand::Minimized(true));
+                }
+            }
+            _ => self.window = None,
+        }
+    }
+
+    fn window_shown(&self) -> bool {
+        self.window.as_ref().is_some_and(|window| !window.minimized)
     }
 
     fn hideable(&self) -> bool {
@@ -916,7 +949,7 @@ impl App {
     }
 
     fn refocus_window(&mut self, ctx: &egui::Context) {
-        if let Some(window) = &mut self.window {
+        if let Some(window) = self.window.as_mut().filter(|window| !window.minimized) {
             window.focused_once = false;
             ctx.send_viewport_cmd_to(window_id(), ViewportCommand::Focus);
         }
@@ -938,7 +971,7 @@ impl App {
     }
 
     fn show_indicator(&mut self, ui: &mut Ui, seconds_left: Option<u64>) {
-        let ready = self.window.is_none()
+        let ready = !self.window_shown()
             && self
                 .awaited_field()
                 .is_some_and(|field| self.page.fields.contains(&field));
