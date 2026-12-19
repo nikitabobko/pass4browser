@@ -2,6 +2,9 @@
 
 A browser extension for [pass](https://www.passwordstore.org/) password manager.
 
+- Supported browsers: Chrome, Chromium, Firefox
+- Supported OS: Linux, macOS
+
 ## Key features
 
 - **Fat native host client, thin extension.** 
