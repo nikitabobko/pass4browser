@@ -1,4 +1,4 @@
-const ALL_URLS = { origins: ['<all_urls>'] }
+const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] }
 const params = new URLSearchParams(location.search)
 
 chrome.action.setPopup({ tabId: Number(params.get('tab')), popup: '' })
@@ -9,5 +9,5 @@ params.get('message').split('`').forEach((part, index) => {
 })
 
 const allow = document.getElementById('allow')
-chrome.permissions.contains(ALL_URLS).then(granted => { allow.hidden = granted })
-allow.onclick = () => chrome.permissions.request(ALL_URLS).then(granted => { if (granted) close() })
+chrome.permissions.contains(ALL_SITES).then(granted => { allow.hidden = granted })
+allow.onclick = () => chrome.permissions.request(ALL_SITES).then(granted => { if (granted) close() })

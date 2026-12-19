@@ -1,6 +1,6 @@
 const HOST_NAME = 'pass4browser'
 const PROTOCOL_VERSION = 6
-const ALL_URLS = { origins: ['<all_urls>'] }
+const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] }
 const FILL_MENU = 'fill'
 const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
 const NO_ACCESS = 'pass4browser needs access to all sites.'
@@ -25,7 +25,7 @@ chrome.action.onClicked.addListener(open)
 async function open(tab) {
   // Called before any await, because permissions.request needs the user gesture of the click.
   // It doesn't prompt when the access is granted
-  const granted = await chrome.permissions.request(ALL_URLS).catch(() => chrome.permissions.contains(ALL_URLS))
+  const granted = await chrome.permissions.request(ALL_SITES).catch(() => chrome.permissions.contains(ALL_SITES))
   if (!granted) {
     showError(tab.id, NO_ACCESS)
     return
