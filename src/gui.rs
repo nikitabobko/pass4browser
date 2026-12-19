@@ -10,20 +10,20 @@ use crate::login_suggester::{LoginSuggester, SuggesterKind};
 use crate::previous_app::PreviousApp;
 use crate::protocol::{self, FieldKind, FillOutcome, Incoming, Outgoing, Page};
 use crate::secret::Secret;
-use crate::{Result, clipboard, mouse_pointer, password_store};
+use crate::{Result, clipboard, mouse_pointer, passive_window, password_store};
 use account::Account;
 use account_list::{AccountList, PathSetting, Paths};
 use commit::CommitView;
 use edit::EditForm;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    self, Align, Button, CentralPanel, Color32, CornerRadius, IconData, Key, Layout, Modifiers,
-    Response, Style, TextEdit, TextFormat, TextStyle, TextWrapMode, Ui, Vec2, ViewportBuilder,
-    ViewportCommand, ViewportId, WidgetText, pos2, vec2,
+    self, Align, Button, CentralPanel, Color32, CornerRadius, CursorIcon, IconData, Key, Layout,
+    Modifiers, Pos2, Rect, Response, Style, TextEdit, TextFormat, TextStyle, TextWrapMode, Ui,
+    Vec2, ViewportBuilder, ViewportCommand, ViewportId, WidgetText, pos2, vec2,
 };
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
-    ICON_CHECK, ICON_CONTENT_COPY, ICON_STAR, ICON_VISIBILITY, ICON_VISIBILITY_OFF,
+    ICON_CHECK, ICON_CLOSE, ICON_CONTENT_COPY, ICON_STAR, ICON_VISIBILITY, ICON_VISIBILITY_OFF,
 };
 use std::io;
 use std::path::PathBuf;
@@ -34,7 +34,10 @@ use std::time::{Duration, Instant};
 
 const TITLE: &str = "pass4browser";
 const WINDOW_SIZE: Vec2 = vec2(440.0, 480.0);
+const INDICATOR_SIZE: Vec2 = vec2(220.0, 32.0);
+const INDICATOR_OPACITY: f32 = 0.85;
 const POINTER_GAP: f32 = 12.0;
+const WINDOW_GAP: f32 = 4.0;
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
 const BACKGROUND_TIMEOUT: Duration = Duration::from_secs(30);
 const ICON_SIZE: f32 = 16.0;
@@ -61,7 +64,13 @@ pub enum Browser {
 
 pub fn run(page: Page, browser: Browser) -> Result {
     let icon = Arc::new(eframe::icon_data::from_png_bytes(ICON_PNG)?);
-    let options = native_options(viewport(TITLE, WINDOW_SIZE, icon.clone()));
+    let indicator = viewport(TITLE, INDICATOR_SIZE, icon.clone())
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_has_shadow(false)
+        .with_resizable(false)
+        .with_active(false);
+    let options = native_options(indicator);
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(false);
     egui_material_icons::initialize(&ctx);
@@ -71,8 +80,16 @@ pub fn run(page: Page, browser: Browser) -> Result {
     if browser == Browser::Native {
         spawn_stdin_reader(ctx.clone(), events_tx.clone());
     }
+    let window_viewport = viewport(TITLE, WINDOW_SIZE, icon.clone());
     let error_viewport = viewport(error_window::TITLE, error_window::SIZE, icon);
-    let mut app = App::new(page, browser, events_tx, events, error_viewport);
+    let mut app = App::new(
+        page,
+        browser,
+        events_tx,
+        events,
+        window_viewport,
+        error_viewport,
+    );
     eframe::run_native_ext(
         "pass4browser",
         options,
@@ -134,6 +151,8 @@ fn prefer_x11(_builder: &mut eframe::EventLoopBuilder<eframe::UserEvent>) {}
 
 fn viewport(title: &str, size: Vec2, icon: Arc<IconData>) -> ViewportBuilder {
     ViewportBuilder::default()
+        // eframe makes the other viewports as transparent as the root one, unless they say otherwise
+        .with_transparent(false)
         .with_title(title)
         .with_app_id("pass4browser")
         .with_inner_size(size)
@@ -258,6 +277,7 @@ struct App {
     account: Option<Account>,
     view: View,
     errors: Vec<String>,
+    window_viewport: ViewportBuilder,
     error_viewport: ViewportBuilder,
     /// The error that ends the session once the window closes
     failure: Option<String>,
@@ -268,16 +288,23 @@ struct App {
     placed: bool,
     /// The app that was in front when the window opened, usually the browser
     previous_app: Option<PreviousApp>,
-    title: String,
-    focused_once: bool,
-    collapsed: Option<Collapsed>,
+    /// `None` while only the indicator is shown
+    window: Option<OpenWindow>,
+    /// The window opens below it
+    position: Option<Pos2>,
+    idle_since: Option<Instant>,
+    indicator_focused: bool,
+    /// The mouse pointer relative to the indicator while the indicator is dragged
+    indicator_grab: Option<Vec2>,
 }
 
-/// The window shows only its title bar
-struct Collapsed {
-    /// The size to restore
-    expanded_size: Vec2,
-    at: Instant,
+#[derive(Default)]
+struct OpenWindow {
+    /// `None` until the window is created
+    builder: Option<ViewportBuilder>,
+    focused: bool,
+    focused_once: bool,
+    outer_rect: Option<Rect>,
 }
 
 impl App {
@@ -286,6 +313,7 @@ impl App {
         browser: Browser,
         events_tx: Sender<Event>,
         events: Receiver<Event>,
+        window_viewport: ViewportBuilder,
         error_viewport: ViewportBuilder,
     ) -> App {
         let (config, config_error) = match Config::load() {
@@ -305,6 +333,7 @@ impl App {
             account: None,
             view: View::AccountList,
             errors: Vec::new(),
+            window_viewport,
             error_viewport,
             failure: None,
             notice: String::new(),
@@ -312,9 +341,11 @@ impl App {
             copied: None,
             placed: false,
             previous_app: PreviousApp::capture(),
-            title: TITLE.to_string(),
-            focused_once: false,
-            collapsed: None,
+            window: Some(OpenWindow::default()),
+            position: None,
+            idle_since: None,
+            indicator_focused: false,
+            indicator_grab: None,
         };
         if let Some(e) = config_error {
             app.report(format!("Using the default config: {e}"));
@@ -349,7 +380,7 @@ impl App {
 
     fn fail(&mut self, error: impl ToString, ctx: &egui::Context) {
         self.failure = Some(error.to_string());
-        ctx.send_viewport_cmd(ViewportCommand::Close);
+        close_session(ctx);
     }
 
     fn load_entries(&mut self) {
@@ -583,7 +614,7 @@ impl App {
                 });
                 self.set_page(page);
                 if focus || field_appeared {
-                    ctx.send_viewport_cmd(ViewportCommand::Focus);
+                    self.open_window(ctx);
                 }
             }
             Event::Message(Incoming::FillResult { outcome }) => {
@@ -608,19 +639,20 @@ impl App {
                 self.notice = format!("Filled the {}", account.field.name());
                 account.mark_filled();
                 let next = account.next_unfilled_field();
-                if next.is_none_or(|next| !self.page.fields.contains(&next))
-                    && let Some(previous_app) = &self.previous_app
-                {
-                    previous_app.activate();
+                if next.is_none_or(|next| !self.page.fields.contains(&next)) {
+                    self.window = None;
+                    if let Some(previous_app) = &self.previous_app {
+                        previous_app.activate();
+                    }
                 }
                 match next {
                     Some(next) => account.field = next,
-                    None => ctx.send_viewport_cmd(ViewportCommand::Close),
+                    None => close_session(ctx),
                 }
             }
             Event::Message(Incoming::Start { .. }) => self.fail(UNEXPECTED_START, ctx),
             Event::ReadFailed(e) => self.fail(e, ctx),
-            Event::Disconnected => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Event::Disconnected => close_session(ctx),
             Event::Decrypted { path, result } => {
                 if !matches!(&self.view, View::Decrypting(waiting) if *waiting == path) {
                     return;
@@ -705,78 +737,282 @@ impl App {
         matches!(self.view, View::Autofill).then_some(account.field)
     }
 
-    fn place_window(&self, ctx: &egui::Context) {
-        let pixels_per_point = ctx
-            .input(|i| i.viewport().native_pixels_per_point)
-            .unwrap_or(1.0);
-        if let Some(pointer) = mouse_pointer::locate(pixels_per_point) {
-            let size = ctx
-                .input(|i| i.viewport().outer_rect)
-                .map_or(WINDOW_SIZE, |rect| rect.size());
-            let max = (pointer.screen.max - size).max(pointer.screen.min);
+    fn place_indicator(&mut self, ctx: &egui::Context) {
+        if let Some(pointer) = locate_mouse_pointer(ctx) {
+            let max = (pointer.screen.max - INDICATOR_SIZE).max(pointer.screen.min);
             let position = pos2(
-                pointer.position.x - size.x / 2.0,
+                pointer.position.x - INDICATOR_SIZE.x / 2.0,
                 pointer.position.y + POINTER_GAP,
-            );
-            ctx.send_viewport_cmd(ViewportCommand::OuterPosition(
-                position.clamp(pointer.screen.min, max),
-            ));
+            )
+            .clamp(pointer.screen.min, max);
+            ctx.send_viewport_cmd(ViewportCommand::OuterPosition(position));
+            self.position = Some(position);
         }
-        // On X11, winit sets the level only on windows created visible, and eframe creates them
-        // hidden
-        ctx.send_viewport_cmd(ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
-        ctx.send_viewport_cmd(ViewportCommand::Focus);
+        keep_on_top(ctx);
     }
 
-    fn collapse_unless_focused(&mut self, ctx: &egui::Context) {
+    fn window_position(&self, ctx: &egui::Context) -> Option<Pos2> {
+        let below_indicator = window_below(self.position?, WINDOW_SIZE.x);
+        Some(match locate_mouse_pointer(ctx) {
+            Some(pointer) => {
+                let max = (pointer.screen.max - WINDOW_SIZE).max(pointer.screen.min);
+                below_indicator.clamp(pointer.screen.min, max)
+            }
+            None => below_indicator,
+        })
+    }
+
+    fn move_indicator(&mut self, position: Pos2, ctx: &egui::Context) {
+        self.position = Some(position);
+        ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::OuterPosition(position));
+        if let Some(window) = &self.window
+            && let Some(rect) = window.outer_rect
+        {
+            ctx.send_viewport_cmd_to(
+                window_id(),
+                ViewportCommand::OuterPosition(window_below(position, rect.width())),
+            );
+        }
+    }
+
+    fn follow_window(&mut self, ctx: &egui::Context) {
+        let Some(rect) = ctx.input(|i| i.viewport().outer_rect) else {
+            return;
+        };
+        let Some(window) = &mut self.window else {
+            return;
+        };
+        let moved = window.outer_rect.is_some_and(|last| last != rect);
+        window.outer_rect = Some(rect);
+        let position = indicator_above(rect);
+        if moved
+            && self.indicator_grab.is_none()
+            && self
+                .position
+                .is_none_or(|last| last.distance(position) > 1.0)
+        {
+            self.position = Some(position);
+            ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::OuterPosition(position));
+        }
+    }
+
+    fn open_window(&mut self, ctx: &egui::Context) {
+        match &self.window {
+            Some(window) if window.builder.is_some() => {
+                ctx.send_viewport_cmd_to(window_id(), ViewportCommand::Focus);
+            }
+            Some(_) => {}
+            None => {
+                self.window = Some(OpenWindow::default());
+                ctx.request_repaint_of(ViewportId::ROOT);
+            }
+        }
+    }
+
+    fn show_window(&mut self, ctx: &egui::Context) {
+        let Some(window) = &self.window else {
+            return;
+        };
+        let just_created = window.builder.is_none();
+        let position = if just_created {
+            self.window_position(ctx)
+        } else {
+            None
+        };
+        let Some(window) = &mut self.window else {
+            return;
+        };
+        let builder = window
+            .builder
+            .get_or_insert_with(|| match position {
+                Some(position) => self.window_viewport.clone().with_position(position),
+                None => self.window_viewport.clone(),
+            })
+            .clone();
+        ctx.show_viewport_immediate(window_id(), builder, |ui, _| {
+            self.window_ui(ui, just_created);
+        });
+    }
+
+    fn window_ui(&mut self, ui: &mut Ui, just_created: bool) {
+        let ctx = ui.ctx().clone();
+        if just_created {
+            keep_on_top(&ctx);
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
+        let escape_closes = matches!(self.view, View::AccountList) && !ctx.any_popup_open();
+        if ctx.input_mut(|i| {
+            (escape_closes && i.key_pressed(Key::Escape))
+                || i.consume_key(Modifiers::COMMAND, Key::W)
+                || i.viewport().close_requested()
+        }) {
+            close_session(&ctx);
+        }
+        let copied = self.copied(&ctx);
+        let action = CentralPanel::default()
+            .show(ui, |ui| {
+                let account = match self.view {
+                    View::Autofill => self.account.as_mut(),
+                    _ => None,
+                };
+                let edit = ui
+                    .horizontal(|ui| {
+                        ui.set_min_height(ui.spacing().interact_size.y);
+                        ui.weak(format!("Autofill into {}", self.page.origin));
+                        account.is_some_and(|account| {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let edit = edit_button(ui);
+                                account.show_raw_toggle(ui);
+                                edit
+                            })
+                            .inner
+                        })
+                    })
+                    .inner;
+                if !self.notice.is_empty() {
+                    ui.label(&self.notice);
+                }
+                ui.add_space(4.0);
+                match &mut self.view {
+                    View::AccountList => self.account_list.show(ui, &self.paths, copied),
+                    View::Decrypting(path) => decrypting(ui, path),
+                    View::Autofill => self
+                        .account
+                        .as_mut()
+                        .and_then(|account| account.show(ui, self.moved_origin.is_some(), copied)),
+                    View::Edit(form) => form.show(ui, &self.paths),
+                    View::Commit(_, view) => view.show(ui),
+                }
+                .or(edit.then_some(Action::Edit))
+            })
+            .inner;
+        if let Some(action) = action {
+            self.apply(action, &ctx);
+        }
+        self.follow_window(&ctx);
+        self.hide_unless_focused(&ctx);
+    }
+
+    fn hide_unless_focused(&mut self, ctx: &egui::Context) {
         let focused = ctx.input(|i| i.focused);
-        self.focused_once |= focused;
-        let collapsible_view = match self.view {
+        let indicator_focused = ctx.input_for(ViewportId::ROOT, |i| i.focused);
+        let hideable = self.hideable();
+        let Some(window) = &mut self.window else {
+            return;
+        };
+        window.focused = focused;
+        window.focused_once |= focused;
+        if window.focused_once && !focused && !indicator_focused && hideable {
+            self.window = None;
+        }
+    }
+
+    fn hideable(&self) -> bool {
+        let hideable_view = match self.view {
             View::AccountList | View::Autofill => true,
             View::Decrypting(_) | View::Edit(_) | View::Commit(..) => false,
         };
-        let collapse = self.focused_once && !focused && self.errors.is_empty() && collapsible_view;
-        match (collapse, &self.collapsed) {
-            (true, None) => {
-                let size = ctx
-                    .input(|i| i.viewport().inner_rect)
-                    .map_or(WINDOW_SIZE, |rect| rect.size());
-                self.collapsed = Some(Collapsed {
-                    expanded_size: size,
-                    at: Instant::now(),
-                });
-                ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(size.x, 0.0)));
-            }
-            (false, Some(collapsed)) => {
-                ctx.send_viewport_cmd(ViewportCommand::InnerSize(collapsed.expanded_size));
-                self.collapsed = None;
-            }
-            _ => {}
-        }
-        let title = match &self.collapsed {
-            Some(collapsed) => {
-                let left = BACKGROUND_TIMEOUT.saturating_sub(collapsed.at.elapsed());
-                if left.is_zero() {
-                    ctx.send_viewport_cmd(ViewportCommand::Close);
-                }
-                ctx.request_repaint_after(Duration::from_nanos(left.subsec_nanos().into()));
-                self.collapsed_title(left.as_secs_f64().ceil() as u64)
-            }
-            None => TITLE.to_string(),
-        };
-        if title != self.title {
-            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
-            self.title = title;
+        hideable_view && self.errors.is_empty()
+    }
+
+    fn refocus_window(&mut self, ctx: &egui::Context) {
+        if let Some(window) = &mut self.window {
+            window.focused_once = false;
+            ctx.send_viewport_cmd_to(window_id(), ViewportCommand::Focus);
         }
     }
 
-    fn collapsed_title(&self, seconds_left: u64) -> String {
-        match (&self.view, &self.account) {
-            (View::Autofill, Some(account)) => format!(
-                "{TITLE} · next: {} · closes in {seconds_left}s",
-                account.field.name()
-            ),
-            _ => format!("{TITLE} · closes in {seconds_left}s"),
+    fn seconds_left(&mut self, ctx: &egui::Context) -> Option<u64> {
+        let idle = self.hideable() && !self.window.as_ref().is_some_and(|window| window.focused);
+        if !idle {
+            self.idle_since = None;
+            return None;
+        }
+        let left = BACKGROUND_TIMEOUT
+            .saturating_sub(self.idle_since.get_or_insert_with(Instant::now).elapsed());
+        if left.is_zero() {
+            close_session(ctx);
+        }
+        ctx.request_repaint_after(Duration::from_nanos(left.subsec_nanos().into()));
+        Some(left.as_secs_f64().ceil() as u64)
+    }
+
+    fn show_indicator(&mut self, ui: &mut Ui, seconds_left: Option<u64>) {
+        let ready = self.window.is_none()
+            && self
+                .awaited_field()
+                .is_some_and(|field| self.page.fields.contains(&field));
+        let status = match (&self.view, &self.account) {
+            (View::Autofill, Some(account)) => format!("Next: {}", account.field.name()),
+            _ => TITLE.to_string(),
+        };
+        let visuals = ui.visuals().clone();
+        let (fill, text_color) = if ready {
+            (
+                visuals.selection.bg_fill,
+                Some(visuals.selection.stroke.color),
+            )
+        } else {
+            (visuals.window_fill, None)
+        };
+        let pill = egui::Frame::NONE
+            .fill(fill.gamma_multiply(INDICATOR_OPACITY))
+            .stroke(visuals.window_stroke)
+            .corner_radius(INDICATOR_SIZE.y / 2.0)
+            .inner_margin(egui::Margin::symmetric(12, 0));
+        let mut close = false;
+        let response = CentralPanel::default()
+            .frame(pill)
+            .show(ui, |ui| {
+                let background = ui.interact(
+                    ui.max_rect(),
+                    egui::Id::unique("indicator"),
+                    egui::Sense::click_and_drag(),
+                );
+                ui.style_mut().interaction.selectable_labels = false;
+                ui.visuals_mut().override_text_color = text_color;
+                ui.horizontal_centered(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let close_icon = ICON_CLOSE.outlined().rich_text().size(ICON_SIZE);
+                        close = ui
+                            .add(Button::new(close_icon).frame(false))
+                            .on_hover_text("End the session")
+                            .clicked();
+                        if let Some(seconds) = seconds_left {
+                            ui.weak(format!("{seconds}s"));
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.add(egui::Label::new(status).truncate());
+                        });
+                    });
+                });
+                background
+            })
+            .inner;
+        let ctx = ui.ctx().clone();
+        if close {
+            close_session(&ctx);
+        } else if response.drag_started() {
+            match (self.position, locate_mouse_pointer(&ctx)) {
+                (Some(position), Some(pointer)) => {
+                    self.indicator_grab = Some(pointer.position - position);
+                }
+                _ => ctx.send_viewport_cmd(ViewportCommand::StartDrag),
+            }
+        } else if response.clicked() {
+            self.open_window(&ctx);
+        }
+        if response.dragged()
+            && let Some(grab) = self.indicator_grab
+            && let Some(pointer) = locate_mouse_pointer(&ctx)
+        {
+            self.move_indicator(pointer.position - grab, &ctx);
+        }
+        if response.drag_stopped() {
+            self.indicator_grab = None;
+        }
+        if response.hovered() {
+            ctx.set_cursor_icon(CursorIcon::PointingHand);
         }
     }
 
@@ -791,6 +1027,10 @@ impl App {
 struct Window<'a>(&'a mut App);
 
 impl eframe::App for Window<'_> {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let app = &mut *self.0;
         while let Ok(event) = app.events.try_recv() {
@@ -798,62 +1038,22 @@ impl eframe::App for Window<'_> {
         }
     }
 
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let app = &mut *self.0;
         let ctx = ui.ctx().clone();
         if !app.placed {
             app.placed = true;
-            app.place_window(&ctx);
+            passive_window::refuse_focus(frame);
+            app.place_indicator(&ctx);
         }
-        app.collapse_unless_focused(&ctx);
-        let escape_closes = matches!(app.view, View::AccountList) && !ctx.any_popup_open();
-        if ctx.input_mut(|i| {
-            (escape_closes && i.key_pressed(Key::Escape))
-                || i.consume_key(Modifiers::COMMAND, Key::W)
-        }) {
-            ctx.send_viewport_cmd(ViewportCommand::Close);
+        let indicator_focused = ctx.input(|i| i.focused);
+        if indicator_focused && !app.indicator_focused {
+            app.open_window(&ctx);
         }
-        let copied = app.copied(&ctx);
-        let action = CentralPanel::default()
-            .show(ui, |ui| {
-                let account = match app.view {
-                    View::Autofill => app.account.as_mut(),
-                    _ => None,
-                };
-                let edit = ui
-                    .horizontal(|ui| {
-                        ui.set_min_height(ui.spacing().interact_size.y);
-                        ui.weak(format!("Autofill into {}", app.page.origin));
-                        account.is_some_and(|account| {
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let edit = edit_button(ui);
-                                account.show_raw_toggle(ui);
-                                edit
-                            })
-                            .inner
-                        })
-                    })
-                    .inner;
-                if !app.notice.is_empty() {
-                    ui.label(&app.notice);
-                }
-                ui.add_space(4.0);
-                match &mut app.view {
-                    View::AccountList => app.account_list.show(ui, &app.paths, copied),
-                    View::Decrypting(path) => decrypting(ui, path),
-                    View::Autofill => app
-                        .account
-                        .as_mut()
-                        .and_then(|account| account.show(ui, app.moved_origin.is_some(), copied)),
-                    View::Edit(form) => form.show(ui, &app.paths),
-                    View::Commit(_, view) => view.show(ui),
-                }
-                .or(edit.then_some(Action::Edit))
-            })
-            .inner;
-        if let Some(action) = action {
-            app.apply(action, &ctx);
-        }
+        app.indicator_focused = indicator_focused;
+        app.show_window(&ctx);
+        let seconds_left = app.seconds_left(&ctx);
+        app.show_indicator(ui, seconds_left);
         if !app.errors.is_empty()
             && ctx.show_viewport_immediate(
                 ViewportId::from_hash_of("errors"),
@@ -862,8 +1062,45 @@ impl eframe::App for Window<'_> {
             )
         {
             app.errors.clear();
+            app.refocus_window(&ctx);
         }
     }
+}
+
+fn window_id() -> ViewportId {
+    ViewportId::from_hash_of("window")
+}
+
+fn close_session(ctx: &egui::Context) {
+    ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close);
+}
+
+fn window_below(indicator: Pos2, window_width: f32) -> Pos2 {
+    indicator
+        + vec2(
+            (INDICATOR_SIZE.x - window_width) / 2.0,
+            INDICATOR_SIZE.y + WINDOW_GAP,
+        )
+}
+
+fn indicator_above(window: Rect) -> Pos2 {
+    pos2(
+        window.center().x - INDICATOR_SIZE.x / 2.0,
+        window.min.y - INDICATOR_SIZE.y - WINDOW_GAP,
+    )
+}
+
+fn locate_mouse_pointer(ctx: &egui::Context) -> Option<mouse_pointer::MousePointer> {
+    let pixels_per_point = ctx
+        .input_for(ViewportId::ROOT, |i| i.viewport().native_pixels_per_point)
+        .unwrap_or(1.0);
+    mouse_pointer::locate(pixels_per_point)
+}
+
+fn keep_on_top(ctx: &egui::Context) {
+    // On X11, winit sets the level only on windows created visible, and eframe creates them
+    // hidden
+    ctx.send_viewport_cmd(ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
 }
 
 struct ErrorWindow<'a>(&'a [String]);
