@@ -876,6 +876,10 @@ fn field(text: &mut dyn egui::TextBuffer) -> TextEdit<'_> {
     TextEdit::singleline(text).desired_width(f32::INFINITY)
 }
 
+fn secret_field<T: egui::TextBuffer>(text: &mut Secret<T>) -> TextEdit<'_> {
+    TextEdit::singleline(text.expose_secret_mut()).desired_width(f32::INFINITY)
+}
+
 fn icon_button(ui: &mut Ui, icon: MaterialIcon, hover: &str) -> Response {
     let button = Button::new(icon.outlined().rich_text().size(ICON_SIZE));
     ui.add_sized([ICON_BUTTON_SIZE, ICON_BUTTON_SIZE], button)

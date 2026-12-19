@@ -1,7 +1,7 @@
 use super::suggester::{Source, SuggesterForm};
 use super::{
     ACTIONS_GAP, Action, ICON_BUTTON_SIZE, actions, cancel_button, cancel_pressed, command_pressed,
-    copy_button, field, icon_button, icon_slot, primary_button, reveal_button, star_button,
+    copy_button, icon_button, icon_slot, primary_button, reveal_button, secret_field, star_button,
     submit_pressed,
 };
 use crate::config::Config;
@@ -304,7 +304,7 @@ impl Account {
                 action = Some(Action::CopySecret("login", self.login.clone()));
             }
             icon_slot(ui);
-            ui.add(field(self.login.expose_secret_mut()).font(TextStyle::Monospace));
+            ui.add(secret_field(&mut self.login).font(TextStyle::Monospace));
         });
         for index in 0..self.rows.len() {
             action = self.show_row(ui, index).or(action);
@@ -390,7 +390,7 @@ impl Account {
                 action = Some(Action::CopySecret("password", self.password.clone()));
             }
             ui.add(
-                field(self.password.expose_secret_mut())
+                secret_field(&mut self.password)
                     .font(TextStyle::Monospace)
                     .password(!self.password_revealed),
             );
@@ -412,7 +412,9 @@ impl Account {
                     action = Some(Action::CopySecret("otp", code.clone()));
                 }
                 countdown(ui, expires_at - now.as_secs());
-                ui.add(field(&mut code.expose_secret().as_str()).font(TextStyle::Monospace));
+                ui.add(
+                    secret_field(&mut code.as_ref().map(String::as_str)).font(TextStyle::Monospace),
+                );
             }
             Err(_) => {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
