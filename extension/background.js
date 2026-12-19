@@ -2,7 +2,7 @@ const HOST_NAME = 'pass4browser'
 const PROTOCOL_VERSION = 7
 const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] }
 const FILL_MENU = 'fill'
-const INSTALL_HINT = 'Is the native host installed? Run `pass4browser install`.'
+const INSTALL_HINT = 'HINT: Run `pass4browser install` in terminal.'
 const NO_ACCESS = 'pass4browser needs access to all sites.'
 const FRAME_PRIORITY = ['password', 'otp', 'login']
 
@@ -127,7 +127,7 @@ function connect(tabId) {
     endSession(tabId, session)
     if (session.ready) return
     const reason = port.error?.message ?? chrome.runtime.lastError?.message ?? 'The native host exited.'
-    showError(tabId, `${reason} ${INSTALL_HINT}`)
+    showError(tabId, `ERROR: ${reason}\n${INSTALL_HINT}`)
   })
   return session
 }
