@@ -24,6 +24,11 @@
       "32": "icons/icon-32.png"
     }
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Ctrl+Shift+L" }
+    }
+  },
   "background": {
     "scripts": ["background.js"]
   }
