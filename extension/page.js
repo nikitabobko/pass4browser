@@ -1,4 +1,4 @@
-// Injected on demand, so it may run more than once in a page
+// Injected on demand and registered as a content script, so it may run more than once in a page
 if (!globalThis.pass4browser) {
   const parentOf = element => element.parentElement ?? element.getRootNode().host
   const isTiny = element => {
@@ -102,7 +102,7 @@ if (!globalThis.pass4browser) {
   let glowFrame
 
   const fieldInputs = () => {
-    const { login, password, otp } = findFields(document)
+    const { login, password, otp } = findFields(anchorElement()?.form ?? document)
     return [login, ...(password ? withSiblingPasswords(password) : []), otp].filter(Boolean)
   }
 
@@ -174,10 +174,16 @@ if (!globalThis.pass4browser) {
     }
   }
 
+  let anchor
   let stopWatching
 
-  const detect = () => {
-    const fields = findFields(document)
+  const anchorElement = () => {
+    const element = anchor?.deref()
+    return element?.isConnected && isVisible(element) ? element : undefined
+  }
+
+  const page = () => {
+    const fields = findFields(anchorElement()?.form ?? document)
     return {
       origin: location.origin,
       hostname: location.hostname,
@@ -185,7 +191,16 @@ if (!globalThis.pass4browser) {
     }
   }
 
+  const detect = element => {
+    anchor = element ? new WeakRef(element) : undefined
+    return page()
+  }
+
   globalThis.pass4browser = {
+    fillableInputs,
+    fieldsAmong,
+    isPasswordType,
+    observe,
     detect,
 
     fill(origin, field, value) {
@@ -196,7 +211,8 @@ if (!globalThis.pass4browser) {
       if (location.origin !== origin) {
         return { outcome: 'origin_changed', page_origin: location.origin }
       }
-      const input = findFields(document)[field]
+      const target = anchorElement()
+      const input = findFields(target?.form ?? document)[field] ?? findFields(document)[field]
       if (!input) return { outcome: 'failed', error_msg: `No ${field === 'otp' ? 'OTP' : field} field found on this page` }
       const inputs = field === 'password' ? withSiblingPasswords(input) : [input]
       for (const input of inputs) {
@@ -210,11 +226,11 @@ if (!globalThis.pass4browser) {
 
     watch() {
       if (stopWatching) return
-      let reportedPage = JSON.stringify(detect())
+      let reportedPage = JSON.stringify(page())
       highlight(fieldInputs())
       stopWatching = observe(() => {
         highlight(fieldInputs())
-        const current = detect()
+        const current = page()
         const json = JSON.stringify(current)
         if (json === reportedPage) return
         reportedPage = json
