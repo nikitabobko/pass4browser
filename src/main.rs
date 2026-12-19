@@ -23,6 +23,8 @@ Native-messaging host of the pass4browser browser extension
 Usage:
   pass4browser install (all|firefox|chrome|chrome-canary|chromium)
       Write the native-messaging manifest for the given browser, or for all of them
+  pass4browser uninstall (all|firefox|chrome|chrome-canary|chromium)
+      Remove the native-messaging manifest written by `install`
   pass4browser status
       Show the native-messaging manifests of pass4browser, the per-user and the system-wide ones
   pass4browser fake-browser
@@ -34,6 +36,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("install") => exit_on_error(install::install(args.get(2).map(String::as_str))),
+        Some("uninstall") => exit_on_error(install::uninstall(args.get(2).map(String::as_str))),
         Some("status") => exit_on_error(install::status()),
         Some(clipboard::KEEPER_ARG) => exit_on_error(clipboard::keep()),
         Some("fake-browser") => exit_on_error(run_fake_session()),

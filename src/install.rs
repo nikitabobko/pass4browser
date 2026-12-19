@@ -59,22 +59,30 @@ fn allowed_extension(browser: &str) -> (&'static str, &'static str) {
     }
 }
 
-pub fn install(target: Option<&str>) -> Result {
+fn user_manifest_dirs(
+    subcommand: &str,
+    target: Option<&str>,
+) -> Result<Vec<(&'static str, PathBuf)>> {
     let target = target
         .filter(|target| *target == "all" || manifest_dirs().any(|(browser, _)| browser == *target))
-        .ok_or("usage: pass4browser install (all|firefox|chrome|chrome-canary|chromium)")?;
+        .ok_or_else(|| {
+            format!("usage: pass4browser {subcommand} (all|firefox|chrome|chrome-canary|chromium)")
+        })?;
     let home = home_dir()?;
+    Ok(manifest_dirs()
+        .filter(|(browser, _)| target == "all" || *browser == target)
+        .filter_map(|(browser, dir)| Some((browser, home.join(dir.strip_prefix("~/")?))))
+        .collect())
+}
+
+pub fn install(target: Option<&str>) -> Result {
+    let dirs = user_manifest_dirs("install", target)?;
     let binary = env::current_exe()?;
     eprintln!(
         "Registerring this binary ('{}') at the following manifests:",
         binary.to_string_lossy()
     );
-    for (browser, dir) in
-        manifest_dirs().filter(|(browser, _)| target == "all" || *browser == target)
-    {
-        let Some(dir) = dir.strip_prefix("~/") else {
-            continue;
-        };
+    for (browser, dir) in dirs {
         let (allowed_key, allowed_extension) = allowed_extension(browser);
         let manifest = json!({
             "name": "pass4browser",
@@ -83,11 +91,27 @@ pub fn install(target: Option<&str>) -> Result {
             "type": "stdio",
             allowed_key: [allowed_extension],
         });
-        let file_parent = home.join(dir);
-        let file = file_parent.join(MANIFEST_FILE);
-        fs::create_dir_all(file_parent)?;
+        let file = dir.join(MANIFEST_FILE);
+        fs::create_dir_all(dir)?;
         fs::write(&file, serde_json::to_string_pretty(&manifest)? + "\n")?;
         eprintln!("  '{}'", file.display());
+    }
+    Ok(())
+}
+
+pub fn uninstall(target: Option<&str>) -> Result {
+    let mut removed = false;
+    for (_, dir) in user_manifest_dirs("uninstall", target)? {
+        let file = dir.join(MANIFEST_FILE);
+        match fs::remove_file(&file) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            result => result?,
+        }
+        eprintln!("Removed '{}'", file.display());
+        removed = true;
+    }
+    if !removed {
+        eprintln!("No manifests to remove");
     }
     Ok(())
 }
