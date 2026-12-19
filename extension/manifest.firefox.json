@@ -5,7 +5,7 @@
   "description": "Autofill logins, passwords and OTP codes from pass",
   "browser_specific_settings": {
     "gecko": {
-      "id": "pass4browser@bobko",
+      "id": "pass4browser@nbobko.com",
       // We don't collect data. Firefox store requires specifying this explicitly
       "data_collection_permissions": { "required": ["none"] }
     }

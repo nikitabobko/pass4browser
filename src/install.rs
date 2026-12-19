@@ -6,7 +6,7 @@ use std::{env, fs, io};
 
 // Must match `key` in extension/manifest.chrome.json and `browser_specific_settings.gecko.id` in extension/manifest.firefox.json
 const CHROME_ORIGIN: &str = "chrome-extension://abpnaidobknlnmmlgkalnmdgombpgedl/";
-const FIREFOX_EXTENSION_ID: &str = "pass4browser@bobko";
+const FIREFOX_EXTENSION_ID: &str = "pass4browser@nbobko.com";
 const MANIFEST_FILE: &str = "pass4browser.json";
 
 #[derive(PartialEq)]
