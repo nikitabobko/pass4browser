@@ -21,7 +21,7 @@ const HELP: &str = "\
 Native-messaging host of the pass4browser browser extension
 
 Usage:
-  pass4browser install (all|firefox|chrome|chromium)
+  pass4browser install (all|firefox|chrome|chrome-canary|chromium)
       Write the native-messaging manifest for the given browser, or for all of them
   pass4browser status
       Show the native-messaging manifests of pass4browser, the per-user and the system-wide ones

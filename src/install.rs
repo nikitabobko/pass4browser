@@ -23,21 +23,25 @@ const CURRENT_OS: Os = if cfg!(target_os = "macos") {
 
 #[rustfmt::skip]
 const MANIFEST_DIRS: &[(&str, Os, &str)] = &[
-    ("chrome",   Os::Linux, "/etc/opt/chrome/native-messaging-hosts"),
-    ("chrome",   Os::Linux, "~/.config/google-chrome/NativeMessagingHosts"),
-    ("chrome",   Os::MacOs, "/Library/Google/Chrome/NativeMessagingHosts"),
-    ("chrome",   Os::MacOs, "~/Library/Application Support/Google/Chrome/NativeMessagingHosts"),
+    ("chrome", Os::Linux, "/etc/opt/chrome/native-messaging-hosts"),
+    ("chrome", Os::Linux, "~/.config/google-chrome/NativeMessagingHosts"),
+    ("chrome", Os::MacOs, "/Library/Google/Chrome/NativeMessagingHosts"),
+    ("chrome", Os::MacOs, "~/Library/Application Support/Google/Chrome/NativeMessagingHosts"),
+
+    // Chrome channels share the system-wide dirs of "chrome"
+    ("chrome-canary", Os::Linux, "~/.config/google-chrome-canary/NativeMessagingHosts"),
+    ("chrome-canary", Os::MacOs, "~/Library/Application Support/Google/Chrome Canary/NativeMessagingHosts"),
 
     ("chromium", Os::Linux, "/etc/chromium/native-messaging-hosts"),
     ("chromium", Os::Linux, "~/.config/chromium/NativeMessagingHosts"),
     ("chromium", Os::MacOs, "/Library/Application Support/Chromium/NativeMessagingHosts"),
     ("chromium", Os::MacOs, "~/Library/Application Support/Chromium/NativeMessagingHosts"),
 
-    ("firefox",  Os::Linux, "/usr/lib/mozilla/native-messaging-hosts"),
-    ("firefox",  Os::Linux, "/usr/lib64/mozilla/native-messaging-hosts"),
-    ("firefox",  Os::Linux, "~/.mozilla/native-messaging-hosts"),
-    ("firefox",  Os::MacOs, "/Library/Application Support/Mozilla/NativeMessagingHosts"),
-    ("firefox",  Os::MacOs, "~/Library/Application Support/Mozilla/NativeMessagingHosts"),
+    ("firefox", Os::Linux, "/usr/lib/mozilla/native-messaging-hosts"),
+    ("firefox", Os::Linux, "/usr/lib64/mozilla/native-messaging-hosts"),
+    ("firefox", Os::Linux, "~/.mozilla/native-messaging-hosts"),
+    ("firefox", Os::MacOs, "/Library/Application Support/Mozilla/NativeMessagingHosts"),
+    ("firefox", Os::MacOs, "~/Library/Application Support/Mozilla/NativeMessagingHosts"),
 ];
 
 fn manifest_dirs() -> impl Iterator<Item = (&'static str, &'static str)> {
@@ -58,7 +62,7 @@ fn allowed_extension(browser: &str) -> (&'static str, &'static str) {
 pub fn install(target: Option<&str>) -> Result {
     let target = target
         .filter(|target| *target == "all" || manifest_dirs().any(|(browser, _)| browser == *target))
-        .ok_or("usage: pass4browser install (all|firefox|chrome|chromium)")?;
+        .ok_or("usage: pass4browser install (all|firefox|chrome|chrome-canary|chromium)")?;
     let home = home_dir()?;
     let binary = env::current_exe()?;
     eprintln!(
