@@ -23,8 +23,10 @@ async function setUp() {
 chrome.action.onClicked.addListener(open)
 
 async function open(tab) {
-  // Chrome's "On click" site access lets the extension into the clicked tab anyway
-  if (!await chrome.permissions.contains(ALL_URLS)) {
+  // Called before any await, because permissions.request needs the user gesture of the click.
+  // It doesn't prompt when the access is granted
+  const granted = await chrome.permissions.request(ALL_URLS).catch(() => chrome.permissions.contains(ALL_URLS))
+  if (!granted) {
     showError(tab.id, NO_ACCESS)
     return
   }
