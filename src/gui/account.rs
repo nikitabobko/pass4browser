@@ -22,7 +22,6 @@ const FIELDS: [FieldKind; 3] = [FieldKind::Login, FieldKind::Password, FieldKind
 const TAB_PADDING: Vec2 = vec2(12.0, 6.0);
 const TAB_GAP: f32 = 2.0;
 const TAB_INACTIVE_DROP: f32 = 3.0;
-const COUNTDOWN_WARNING_SECS: u64 = 5;
 
 pub struct Account {
     pub path: String,
@@ -489,12 +488,7 @@ fn now() -> Duration {
 }
 
 fn countdown(ui: &mut Ui, remaining: u64) {
-    let visuals = ui.visuals();
-    let color = if remaining <= COUNTDOWN_WARNING_SECS {
-        visuals.error_fg_color
-    } else {
-        visuals.weak_text_color()
-    };
+    let color = ui.visuals().weak_text_color();
     let font = TextStyle::Monospace.resolve(ui.style());
     let galley = ui
         .painter()
