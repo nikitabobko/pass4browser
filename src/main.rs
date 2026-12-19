@@ -4,7 +4,6 @@ mod generate_password;
 mod gui;
 mod install;
 mod login_suggester;
-mod mouse_pointer;
 mod otp;
 mod password_store;
 mod protocol;

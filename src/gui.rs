@@ -5,6 +5,7 @@ mod edit;
 mod error_window;
 mod event;
 mod indicator;
+mod mouse_pointer;
 mod paths;
 mod previous_app;
 mod search;

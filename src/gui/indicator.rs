@@ -1,7 +1,7 @@
+use super::mouse_pointer;
 use super::widgets::ICON_SIZE;
 use super::window::{keep_on_top, window_below, window_id};
 use super::{App, INDICATOR_SIZE, TITLE, View, WINDOW_GAP, close_session};
-use crate::mouse_pointer;
 use eframe::egui::{
     self, Align, Button, CentralPanel, CursorIcon, Layout, Pos2, Rect, Ui, ViewportCommand,
     ViewportId, pos2,
