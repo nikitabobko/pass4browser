@@ -14,20 +14,20 @@ A browser extension for [pass](https://www.passwordstore.org/) password manager.
 
   This architecture has a few advantages:
   - **Improved security.**
-    Only what's needed is transfered over the wire.
+    Only what's needed is transfered to the browser side.
     The extension doesn't get access to your `.password-store/` structure.
   - **Improved user interaction.**
     Browsers limit to what is possible in terms of UI.
     And different browsers impose different limitations...
 
-    pass4browser is an 'always on top' window that automatically re-appears as you fill fields on different pages.
-    (e.g. login and password are on different pages)
+    pass4browser is an 'always on top' window that automatically collapses and expands as you fill fields on multipage
+    sign-in forms. (login and password are on different pages)
 
 - **Gradual autofill.** Login, password and OTP are all filled one-by-one, each after an explicit `Enter` confirmation.
 
   Gradual autofill has a few side-effects that come for free:
-  - First-class support for sites that ask for login and password on different pages.
-  - First-class support for OTP autofill.
+  - First-class support for multipage sign-in forms.
+  - First-class support for OTP autofill as it's usually on a separate page.
 
 ## Screenshots
 
@@ -43,12 +43,14 @@ todo
 ## Password store organization limitations
 
 All pass integrations have to make some assumptions to how `*.gpg` files are organized in `.password-store`.
+pass4browser is no exception.
 pass4browser makes only two assumptions:
 
 1. The first line of the file is your password.
 2. One account per file.
 
-   Layouts like this are **not** supported:
+   Layouts like this are **not** supported
+   (different pieces of one logical account are scattered across different files):
    ```
    google.com/password.gpg
    google.com/login.gpg
@@ -72,12 +74,21 @@ pass4browser detects logins from the following locations and allows choosing bet
 
 This project was written primarily by AI.
 I assisted AI, guided it and defined the architecture.
-If you don't like AI, don't use pass4browser.
+If you don't like it, don't use pass4browser.
 
 Nevertheless, I read the code.
 I understand the code.
 I express my confidence in the code, but I urge you to read it yourself, I am not liable for any damage.
 The software is [MIT](./LICENSE.txt) licensed after all.
+
+Here are a couple pointers to make the audit easier:
+- [./src/protocol.rs](./src/protocol.rs) -
+  The file describes the JSON protocol between the extension and the native host.
+  The protocol is minimal and self-explanatory.
+- [./src/secret.rs](./src/secret.rs) -
+  The file defines a `Secret` monad.
+  Anything that is decrypted from gpg and derived from it lives inside the monad.
+  The monad makes it trivial to audit the flow of sensitive data.
 
 ## Security
 
