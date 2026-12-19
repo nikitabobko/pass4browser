@@ -62,6 +62,7 @@ pub fn run(page: Page) -> Result {
     ctx.set_embed_viewports(false);
     egui_material_icons::initialize(&ctx);
     ctx.all_styles_mut(square_corners);
+    ctx.all_styles_mut(yellow_accent);
     let (events_tx, events) = mpsc::channel();
     spawn_stdin_reader(ctx.clone(), events_tx.clone());
     let error_viewport = viewport(error_window::TITLE, error_window::SIZE, icon);
@@ -92,6 +93,7 @@ pub fn show_error(error: &str) -> Result {
     };
     let ctx = egui::Context::default();
     ctx.all_styles_mut(square_corners);
+    ctx.all_styles_mut(yellow_accent);
     let errors = [error.to_string()];
     eframe::run_native_ext(
         "pass4browser",
@@ -127,6 +129,27 @@ fn square_corners(style: &mut Style) {
     ] {
         state.corner_radius = CornerRadius::ZERO;
     }
+}
+
+fn yellow_accent(style: &mut Style) {
+    let visuals = &mut style.visuals;
+    let (fill, stroke) = if visuals.dark_mode {
+        (
+            Color32::from_rgb(0x8a, 0x5c, 0x00),
+            Color32::from_rgb(0xfd, 0xe6, 0x8a),
+        )
+    } else {
+        (
+            Color32::from_rgb(0xfb, 0xbf, 0x24),
+            Color32::from_rgb(0x78, 0x35, 0x0f),
+        )
+    };
+    visuals.selection.bg_fill = fill;
+    visuals.selection.stroke.color = stroke;
+    visuals.text_cursor.stroke.color = stroke;
+    let ime = &mut visuals.ime_composition;
+    ime.active_underline_stroke.color = stroke;
+    ime.inactive_underline_stroke.color = stroke.linear_multiply(0.5);
 }
 
 fn send(message: &Outgoing) -> io::Result<()> {
@@ -912,11 +935,8 @@ fn reveal_button(ui: &mut Ui, revealed: bool, hover: &str) -> bool {
 }
 
 fn star_button(ui: &mut Ui, starred: bool, hover: &str) -> bool {
-    let dark_mode = ui.visuals().dark_mode;
-    let (icon, color) = if starred && dark_mode {
-        (ICON_STAR.filled(), Color32::from_rgb(0xe8, 0xb9, 0x31))
-    } else if starred {
-        (ICON_STAR.filled(), Color32::from_rgb(0xb8, 0x86, 0x0b))
+    let (icon, color) = if starred {
+        (ICON_STAR.filled(), ui.visuals().selection.bg_fill)
     } else {
         (ICON_STAR.outlined(), ui.visuals().weak_text_color())
     };
