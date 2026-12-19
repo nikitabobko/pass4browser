@@ -96,7 +96,7 @@ if (!globalThis.pass4browser) {
 
   const anchorElement = () => {
     const element = anchor?.deref()
-    return element?.isConnected ? element : undefined
+    return element?.isConnected && isVisible(element) ? element : undefined
   }
 
   const page = () => {
@@ -140,8 +140,9 @@ if (!globalThis.pass4browser) {
       if (targetKinds && !['input', 'textarea'].includes(target.localName)) {
         return { outcome: 'failed', error_msg: 'Only text fields can be filled' }
       }
-      const fields = targetKinds ? targetFields(target, targetKinds) : findFields(target?.form ?? document)
-      const input = fields[field]
+      const input = targetKinds
+        ? targetFields(target, targetKinds)[field]
+        : findFields(target?.form ?? document)[field] ?? findFields(document)[field]
       if (!input) return { outcome: 'failed', error_msg: `No ${field === 'otp' ? 'OTP' : field} field found on this page` }
       const inputs = field === 'password' && targetKinds?.length !== 1 ? withSiblingPasswords(input) : [input]
       for (const input of inputs) {
@@ -150,7 +151,6 @@ if (!globalThis.pass4browser) {
         input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
         input.dispatchEvent(new Event('change', { bubbles: true }))
       }
-      anchor = undefined
       return { outcome: 'filled' }
     },
 
