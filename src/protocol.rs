@@ -25,7 +25,7 @@ impl FieldKind {
     }
 }
 
-#[derive(Deserialize, Clone, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Page {
     /// `location.origin`, like `https://accounts.example.org:8443`. Fills go only to this origin,
     /// so the password never leaks to another site, scheme or port
@@ -37,7 +37,7 @@ pub struct Page {
     pub fields: Vec<FieldKind>,
 }
 
-#[derive(Deserialize, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
 #[serde(tag = "_msg", rename_all = "snake_case")]
 pub enum Incoming {
     Start {
@@ -54,7 +54,7 @@ pub enum Incoming {
     },
 }
 
-#[derive(Deserialize, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum FillOutcome {
     Filled,

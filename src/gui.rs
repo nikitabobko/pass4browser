@@ -52,7 +52,14 @@ const COMMAND_KEY: &str = if cfg!(target_os = "macos") {
     "Ctrl"
 };
 
-pub fn run(page: Page) -> Result {
+#[derive(Clone, Copy, PartialEq)]
+pub enum Browser {
+    Native,
+    /// Prints the messages as JSON lines and answers them right away
+    Fake,
+}
+
+pub fn run(page: Page, browser: Browser) -> Result {
     let icon = Arc::new(eframe::icon_data::from_png_bytes(ICON_PNG)?);
     let options = native_options(viewport(TITLE, WINDOW_SIZE, icon.clone()));
     let ctx = egui::Context::default();
@@ -61,17 +68,22 @@ pub fn run(page: Page) -> Result {
     ctx.all_styles_mut(square_corners);
     ctx.all_styles_mut(yellow_accent);
     let (events_tx, events) = mpsc::channel();
-    spawn_stdin_reader(ctx.clone(), events_tx.clone());
+    if browser == Browser::Native {
+        spawn_stdin_reader(ctx.clone(), events_tx.clone());
+    }
     let error_viewport = viewport(error_window::TITLE, error_window::SIZE, icon);
-    let mut app = App::new(page, events_tx, events, error_viewport);
+    let mut app = App::new(page, browser, events_tx, events, error_viewport);
     eframe::run_native_ext(
         "pass4browser",
         options,
         Some(ctx),
-        Box::new(|_| {
-            send(&Outgoing::Ready {
-                v: protocol::VERSION,
-            })?;
+        Box::new(|cc| {
+            app.send(
+                &Outgoing::Ready {
+                    v: protocol::VERSION,
+                },
+                &cc.egui_ctx,
+            )?;
             Ok(Box::new(Window(&mut app)))
         }),
     )?;
@@ -168,10 +180,6 @@ fn yellow_accent(style: &mut Style) {
     ime.inactive_underline_stroke.color = stroke.linear_multiply(0.5);
 }
 
-fn send(message: &Outgoing) -> io::Result<()> {
-    protocol::write(&mut io::stdout().lock(), message)
-}
-
 enum Event {
     Message(Incoming),
     Disconnected,
@@ -237,6 +245,7 @@ enum View {
 
 struct App {
     page: Page,
+    browser: Browser,
     fill_origin: String,
     /// The origin that the last fill was refused for, so that the next one can go there anyway
     moved_origin: Option<String>,
@@ -274,6 +283,7 @@ struct Collapsed {
 impl App {
     fn new(
         page: Page,
+        browser: Browser,
         events_tx: Sender<Event>,
         events: Receiver<Event>,
         error_viewport: ViewportBuilder,
@@ -284,6 +294,7 @@ impl App {
         };
         let mut app = App {
             page,
+            browser,
             fill_origin: String::new(),
             moved_origin: None,
             paths: Paths::detect(&config),
@@ -310,6 +321,26 @@ impl App {
         }
         app.load_entries();
         app
+    }
+
+    fn send(&self, message: &Outgoing, ctx: &egui::Context) -> io::Result<()> {
+        if self.browser == Browser::Native {
+            return protocol::write(&mut io::stdout().lock(), message);
+        }
+        println!("{}", serde_json::to_string(message)?);
+        let reply = match message {
+            Outgoing::Ready { .. } => Incoming::Page {
+                page: self.page.clone(),
+                focus: false,
+            },
+            Outgoing::Fill { .. } => Incoming::FillResult {
+                outcome: FillOutcome::Filled,
+            },
+        };
+        println!("{}", serde_json::to_string(&reply)?);
+        let _ = self.events_tx.send(Event::Message(reply));
+        ctx.request_repaint();
+        Ok(())
     }
 
     fn report(&mut self, error: impl ToString) {
@@ -393,7 +424,7 @@ impl App {
         });
     }
 
-    fn autofill(&mut self) {
+    fn autofill(&mut self, ctx: &egui::Context) {
         let Some(account) = self.account.as_ref().filter(|_| !self.pending_fill) else {
             return;
         };
@@ -411,7 +442,7 @@ impl App {
             field,
             value,
         };
-        match send(&fill) {
+        match self.send(&fill, ctx) {
             Ok(()) => self.pending_fill = true,
             Err(e) => self.report(e),
         }
@@ -427,7 +458,7 @@ impl App {
                     _ => return self.show_account_list(),
                 }
             }
-            Action::Autofill => self.autofill(),
+            Action::Autofill => self.autofill(ctx),
             Action::SetDefaultSuggester(kind) => {
                 self.config.login_suggesters.default = kind;
                 self.save_login_config();
