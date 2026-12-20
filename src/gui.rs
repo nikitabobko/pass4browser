@@ -36,7 +36,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
-use style::{square_corners, yellow_accent};
+use style::{follow_system_theme, square_corners, yellow_accent};
 use widgets::{actions, cancel_button, cancel_pressed};
 use window::OpenWindow;
 
@@ -70,6 +70,7 @@ pub fn run(page: Page, browser: Browser) -> Result {
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(false);
     egui_material_icons::initialize(&ctx);
+    follow_system_theme(&ctx);
     ctx.all_styles_mut(square_corners);
     ctx.all_styles_mut(yellow_accent);
     let (events_tx, events) = mpsc::channel();
@@ -111,6 +112,7 @@ pub fn show_error(error: &str) -> Result {
     let icon = Arc::new(eframe::icon_data::from_png_bytes(ICON_PNG)?);
     let options = native_options(viewport(error_window::TITLE, error_window::SIZE, icon));
     let ctx = egui::Context::default();
+    follow_system_theme(&ctx);
     ctx.all_styles_mut(square_corners);
     ctx.all_styles_mut(yellow_accent);
     let errors = [error.to_string()];
