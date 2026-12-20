@@ -1,6 +1,6 @@
 # <img src="icon.svg" width="40" align="top"> pass4browser
 
-A browser extension for [pass](https://www.passwordstore.org/) password manager.
+A browser extension for [pass](https://www.passwordstore.org/) UNIX password manager.
 
 - Supported browsers: Chrome, Chrome Canary, Chromium, Firefox
 - Supported OS: Linux, macOS
@@ -32,18 +32,32 @@ A browser extension for [pass](https://www.passwordstore.org/) password manager.
   - First-class support for multipage sign-in forms.
   - First-class support for OTP autofill as it's usually on a separate page.
 
-## Screenshots
-
-todo
-
 ## Installation
 
 1. Make sure that your gpg asks you a password in GUI
    (configure pinentry, such as `pinentry-mac`, `pinentry-gnome3`, etc.)
 2. Install the extension (TODO: I am in process of publishing it to Chrome and Firefox stores)
-   Firefox: https://addons.mozilla.org/en-US/firefox/addon/pass4browser/
-   Chrome: https://chromewebstore.google.com/detail/pfjdoaclblciiiahickikdpfpgonmhid/preview?hl=en-GB&authuser=0
+   - Firefox: https://addons.mozilla.org/en-US/firefox/addon/pass4browser/
+   - Chrome: https://chromewebstore.google.com/detail/pfjdoaclblciiiahickikdpfpgonmhid/preview?hl=en-GB&authuser=0
 3. Install the native host
+
+## Screenshots
+
+YouTube demo: https://www.youtube.com/watch?v=-8R0R5Y5sVM
+
+<details>
+
+1. pass4browser suggests login candidates from different locations
+   ![](./screenshots/1.png)
+2. Autofill the password
+   ![](./screenshots/2.png)
+3. The window collapses after the multipage sign-in form is filled to avoid obstructing the browser window
+   ![](./screenshots/3.png)
+4. The window expands back on the OTP page
+   ![](./screenshots/4.png)
+
+</details>
+
 
 ## Password store organization limitations
 
