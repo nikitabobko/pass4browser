@@ -32,6 +32,8 @@ A browser extension for [pass](https://www.passwordstore.org/) UNIX password man
   - First-class support for multipage sign-in forms.
   - First-class support for OTP autofill as it's usually on a separate page.
 
+- [pass-otp](https://github.com/pass-extension/pass-otp) support
+
 ## Installation
 
 1. Make sure that your gpg asks you a password in GUI
