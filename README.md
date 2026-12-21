@@ -5,6 +5,11 @@ A browser extension for [pass](https://www.passwordstore.org/) UNIX password man
 - Supported browsers: Chrome, Chrome Canary, Chromium, Edge, Firefox
 - Supported OS: Linux, macOS
 
+> [!WARNING]
+>
+> **Project status:** pass4browser is early and experimental software.
+> I (nikitabobko) use pass4browser, but it is still new and relatively unproven.
+
 ## Key features
 
 - **Fat native host client, thin extension.** 
