@@ -34,6 +34,8 @@ A browser extension for [pass](https://www.passwordstore.org/) UNIX password man
 
 - [pass-otp](https://github.com/pass-extension/pass-otp) support
 
+- Dotfiles friendly. The config is stored in ~/.config/pass4browser/pass4browser.json
+
 ## Installation
 
 1. Make sure that your gpg asks you a password in GUI

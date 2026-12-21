@@ -152,5 +152,5 @@ pub fn home_dir() -> Result<PathBuf> {
 }
 
 pub fn path() -> Result<PathBuf> {
-    Ok(home_dir()?.join(".config/pass4browser/config.json"))
+    Ok(home_dir()?.join(".config/pass4browser/pass4browser.json"))
 }
