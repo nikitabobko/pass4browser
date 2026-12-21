@@ -4,8 +4,9 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-// Must match `key` in extension/manifest.chrome.json and `browser_specific_settings.gecko.id` in extension/manifest.firefox.json
-const CHROME_ORIGIN: &str = "chrome-extension://abpnaidobknlnmmlgkalnmdgombpgedl/";
+// Must match `key` in extension/manifest.chrome.json
+const CHROME_ORIGIN: &str = "chrome-extension://pfjdoaclblciiiahickikdpfpgonmhid/";
+// Must match `key` in extension/manifest.firefox.json
 const FIREFOX_EXTENSION_ID: &str = "pass4browser@nbobko.com";
 const MANIFEST_FILE: &str = "pass4browser.json";
 
