@@ -38,7 +38,7 @@ A browser extension for [pass](https://www.passwordstore.org/) UNIX password man
    (configure pinentry, such as `pinentry-mac`, `pinentry-gnome3`, etc.)
 2. Install the extension (TODO: I am in process of publishing it to Chrome and Firefox stores)
    - Firefox: https://addons.mozilla.org/en-US/firefox/addon/pass4browser/
-   - Chrome: https://chromewebstore.google.com/detail/pfjdoaclblciiiahickikdpfpgonmhid/preview?hl=en-GB&authuser=0
+   - Chrome: https://chromewebstore.google.com/detail/pass4browser/pfjdoaclblciiiahickikdpfpgonmhid?authuser=0&hl=en-GB
 3. Install the native host
 
 ## Screenshots
