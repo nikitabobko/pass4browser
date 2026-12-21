@@ -37,6 +37,11 @@ const MANIFEST_DIRS: &[(&str, Os, &str)] = &[
     ("chromium", Os::MacOs, "/Library/Application Support/Chromium/NativeMessagingHosts"),
     ("chromium", Os::MacOs, "~/Library/Application Support/Chromium/NativeMessagingHosts"),
 
+    ("edge", Os::Linux, "/etc/opt/edge/native-messaging-hosts"),
+    ("edge", Os::Linux, "~/.config/microsoft-edge/NativeMessagingHosts"),
+    ("edge", Os::MacOs, "/Library/Microsoft/Edge/NativeMessagingHosts"),
+    ("edge", Os::MacOs, "~/Library/Application Support/Microsoft Edge/NativeMessagingHosts"),
+
     ("firefox", Os::Linux, "/usr/lib/mozilla/native-messaging-hosts"),
     ("firefox", Os::Linux, "/usr/lib64/mozilla/native-messaging-hosts"),
     ("firefox", Os::Linux, "~/.mozilla/native-messaging-hosts"),
@@ -67,7 +72,7 @@ fn user_manifest_dirs(
         |target: &String| target == "all" || manifest_dirs().any(|(browser, _)| browser == target);
     if targets.is_empty() || !targets.iter().all(known) {
         return Err(format!(
-            "usage: pass4browser {subcommand} (all|firefox|chrome|chrome-canary|chromium)..."
+            "usage: pass4browser {subcommand} (all|firefox|chrome|chrome-canary|chromium|edge)..."
         )
         .into());
     }

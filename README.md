@@ -2,7 +2,7 @@
 
 A browser extension for [pass](https://www.passwordstore.org/) UNIX password manager.
 
-- Supported browsers: Chrome, Chrome Canary, Chromium, Firefox
+- Supported browsers: Chrome, Chrome Canary, Chromium, Edge, Firefox
 - Supported OS: Linux, macOS
 
 ## Key features
