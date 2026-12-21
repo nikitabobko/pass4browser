@@ -153,6 +153,7 @@ fn footer(
             "gpg path:",
             "pass store:",
             "Display server:",
+            "Binary path:",
         ],
     );
     labels.row(ui, "Config path:", |ui| {
@@ -184,6 +185,13 @@ fn footer(
         icon_slot(ui);
         ui.add(field(&mut &*display_server))
             .on_hover_text(display_server);
+    });
+    labels.row(ui, "Binary path:", |ui| {
+        if copy_button(ui, "binary-path", copied, "Copy binary path") {
+            action = Some(Action::CopyNonSecret("binary-path", paths.binary.clone()));
+        }
+        ui.add(field(&mut paths.binary.as_str()))
+            .on_hover_text(&paths.binary);
     });
     action.or(gpg).or(store)
 }

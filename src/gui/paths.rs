@@ -16,6 +16,7 @@ pub enum PathSetting {
 
 pub struct Paths {
     pub config: String,
+    pub binary: String,
     pub gpg: Option<PathBuf>,
     pub store: Option<PathBuf>,
     pub git: Option<PathBuf>,
@@ -25,6 +26,8 @@ impl Paths {
     pub fn detect(config: &Config) -> Paths {
         Paths {
             config: config::path()
+                .map_or_else(|e| e.to_string(), |path| path.display().to_string()),
+            binary: std::env::current_exe()
                 .map_or_else(|e| e.to_string(), |path| path.display().to_string()),
             gpg: config.detect_gpg(),
             store: config.detect_store(),
