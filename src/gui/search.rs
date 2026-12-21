@@ -1,6 +1,6 @@
 use super::Action;
 use super::paths::{PathEdit, PathSetting, Paths, display, footer_panel, path_row};
-use super::widgets::{Labels, copy_button, field, icon_slot, submit_pressed};
+use super::widgets::{Labels, copy_button, field, submit_pressed};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{
     Align, Event, FocusDirection, Id, InputState, Key, Layout, Modifiers, RichText, ScrollArea,
@@ -182,7 +182,12 @@ fn footer(
         "Edit pass store path",
     );
     labels.row(ui, "Display server:", |ui| {
-        icon_slot(ui);
+        if copy_button(ui, "display-server", copied, "Copy display server") {
+            action = Some(Action::CopyNonSecret(
+                "display-server",
+                display_server.to_string(),
+            ));
+        }
         ui.add(field(&mut &*display_server))
             .on_hover_text(display_server);
     });
