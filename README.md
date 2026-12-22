@@ -43,12 +43,14 @@ A browser extension for [pass](https://www.passwordstore.org/) UNIX password man
 
 ## Installation
 
+Please, don't install it just yet
+
 1. Make sure that your gpg asks you a password in GUI
    (configure pinentry, such as `pinentry-mac`, `pinentry-gnome3`, etc.)
 2. Install the extension (TODO: I am in process of publishing it to Chrome and Firefox stores)
    - Firefox: https://addons.mozilla.org/en-US/firefox/addon/pass4browser/
    - Chrome: https://chromewebstore.google.com/detail/pass4browser/pfjdoaclblciiiahickikdpfpgonmhid?authuser=0&hl=en-GB
-3. Install the native host
+3. Install the native host. TODO: packaging for different package managers is WIP
 
 ## Screenshots
 
